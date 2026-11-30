@@ -255,8 +255,8 @@ for (treatment_group in treatments) {
   safe_comparison <- gsub("[^A-Za-z0-9._-]", "_", comparison)
   write.table(
     result_table,
-    file = file.path(output_dir, paste0("deseq2_", safe_comparison, ".tsv")),
-    sep = "\t",
+    file = file.path(output_dir, paste0("deseq2_", safe_comparison, ".csv")),
+    sep = ",",
     quote = FALSE,
     row.names = FALSE
   )
