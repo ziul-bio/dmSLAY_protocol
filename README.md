@@ -37,8 +37,8 @@ region of interest, see figure below.
 
 Both sequences are required; see below the sequences in the example data:
 ```text
-5-prime: CTCCAGCTGCGGGTATCGGAGGAACC
-3-prime: GTCGACCTGCAGGCATG
+5-prime: GGAGGAACC
+3-prime: GTCGACCTG
 ```
 
 For amplicon selection and extraction, the 5-prime flank is passed to
