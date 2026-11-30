@@ -28,7 +28,9 @@ sample_F.fastq.gz    sample_R.fastq.gz
 sample_L001_R1_001.fastq.gz   sample_L001_R2_001.fastq.gz
 ```
 
-If a mate is missing, merging stops and prints the sample and unmatched filename.
+If a mate is missing, merging stops and prints the sample and unmatched filename. If the name of your reads do not match one of the above, you will get a error message: "no paired FASTQ files found!" To fix just, rename your reads accordanlly.
+
+### Identifying the 5-prime and 3-prime inputs
 
 The 5-prime and 3-prime values are the flanking sequences immediately outside the
 region of interest, see figure below.  
