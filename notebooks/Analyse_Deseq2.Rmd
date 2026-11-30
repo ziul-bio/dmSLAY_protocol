@@ -1,7 +1,7 @@
 ---
 title: "Differential Expression Analysis with DESeq2"
 author: "Luiz Carlos Vieira"
-date: "11/24/2026"
+date: "11/230/2026"
 ---
 
 
@@ -36,7 +36,7 @@ setwd(getwd())
 ## dataframe Counts as matrix
 ```{r}
 # Loading count matrix
-count_matrix <- read.csv("../results/example/counts/peptide_read_counts.txt", sep="")
+count_matrix <- read.csv("../results/example/counts/peptide_read_counts_all.txt", sep="")
 
 
 # making ID the rownames of the matrix
@@ -392,7 +392,7 @@ pheatmap(sampleDistMatrix,
 
 ### Results DESeq2
 ```{r}
-#write.xlsx(df_full, 'results/res_full_deseq2.xlsx', colNames = TRUE, rowNames = F)
+#write.xlsx(df_full, '../results/example/deseq2/res_deseq2_all.xlsx', colNames = TRUE, rowNames = F)
 ```
 
 
