@@ -107,8 +107,11 @@ outputs under `results/PG1/`:
   matching flanks in one operation, then `seqkit fq2fa` writes FASTA files to
   `results/PG1/FASTA_trimmed/`.
 - **Count:** translated peptide sequences are counted across samples and written to
-  `results/PG1/counts/peptide_read_counts.txt`. By default, peptides with fewer
-  than 10 total reads are filtered out.
+  `results/PG1/counts/peptide_read_counts.txt`. Unprocessed nucleotide sequence
+  counts are saved separately for each sample in
+  `results/PG1/counts/raw_counts/`, for example
+  `S1_raw_read_counts.tsv`. By default, peptides with fewer than 10 total reads
+  are filtered out; a minimum peptide length can also be specified.
 - **DESeq2:** uses the required `--coldata-file`. Results are written to
   `results/PG1/deseq2/` by default.
 
@@ -125,6 +128,7 @@ The main workflow options are:
 | `--coldata-file FILE` | Sample and group metadata | Required |
 | `--threads N` | Worker threads for amplicon extraction | `32` |
 | `--minimum-count N` | Minimum total reads per peptide | `10` |
+| `--minimum-peptide-length N` | Minimum translated peptide length | `1` |
 | `--five-prime-sequence SEQ` | 5-prime flank | Required |
 | `--three-prime-sequence SEQ` | 3-prime flank | Required |
 
