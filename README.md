@@ -56,7 +56,8 @@ Both sequences are required; see below the sequences in the example data:
 For amplicon selection and extraction, the 5-prime flank is passed to
 `seqkit amplicon -F`, and the reverse complement of the 3-prime flank is passed to
 `seqkit amplicon -R`. The extraction region is calculated from both flank lengths,
-so the matching flanks are excluded. The selected reads are converted directly from
+so the matching flanks are excluded, remaning only the peptide library sequence. 
+The selected reads are converted directly from
 FASTQ to FASTA with `seqkit fq2fa`; read identifiers are preserved.
 
 
