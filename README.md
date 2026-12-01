@@ -1,12 +1,22 @@
 # dmSLAY protocol
 
 This repository provides a reproducible Pixi workflow for processing paired amplicon reads:
-merge reads, identify and extract amplicon sequences, count peptide sequences, and optionally
+merge reads, identify and extract amplicon sequences, count peptide sequences, and finally
 run differential-expression analysis with DESeq2.
 
-## 1. Install the environment
+## 1. Clone the repository
 
-Install [Pixi](https://pixi.sh/), then run these commands from the repository root:
+Clone the GitHub repository and navigate to its root directory:
+```bash
+git clone https://github.com/ziul-bio/dmSLAY_protocol.git
+cd dmSLAY_protocol
+```
+
+## 2. Install the environment
+
+If Pixi is not installed on your system, follow the [official installation instructions](https://pixi.prefix.dev/latest/#installation) to install it.
+
+Once installed, navigate to the repository root directory and run the following commands:
 
 ```bash
 pixi install
@@ -16,7 +26,7 @@ pixi run analyze --help
 Pixi installs the tools and R/Python packages declared in `pixi.toml`. The committed
 `pixi.lock` records the resolved versions for reproducible environments.
 
-## 2. Prepare paired-read inputs
+## 3. Prepare paired-read inputs
 
 Place all FASTQ files in the following directory structure:
 
@@ -38,7 +48,9 @@ sample_L001_R1_001.fastq.gz   sample_L001_R2_001.fastq.gz
 
 Every sample must have both mates. If a mate is missing, merging stops and prints the sample and 
 unmatched filename. If the name of your reads do not match one of the above, you will get a error message: 
-"no paired FASTQ files found!" To fix just, rename your reads accordanlly.
+"no paired FASTQ files found!" To fix, just rename your reads accordanlly. A commom issue could be
+a read named with suffixes, such as sample_R1_trimmed.fastq.gz.
+
 
 ### Identifying the 5-prime and 3-prime inputs
 
@@ -56,12 +68,12 @@ Both sequences are required; see below the sequences in the example data:
 For amplicon selection and extraction, the 5-prime flank is passed to
 `seqkit amplicon -F`, and the reverse complement of the 3-prime flank is passed to
 `seqkit amplicon -R`. The extraction region is calculated from both flank lengths,
-so the matching flanks are excluded, remaning only the peptide library sequence. 
+so the matching flanks are excluded, remaining only the peptide library sequence. 
 The selected reads are converted directly from
 FASTQ to FASTA with `seqkit fq2fa`; read identifiers are preserved.
 
 
-## 3. Configure DESeq2 analysis
+## 4. Configure DESeq2 analysis
 
 DESeq2 requires a group for every sample. Supply this information in a TSV/CSV
 metadata file with `--coldata-file`.
@@ -92,7 +104,7 @@ pixi run deseq2 --help
 ```
 
 
-## 4. Run the full analysis
+## 5. Run the full analysis
 
 Run the complete workflow with all required arguments:
 
@@ -151,7 +163,7 @@ Run `pixi run analyze --help` for the complete option list.
 
 
 
-## 5. Run individual stages
+## 6. Run individual stages
 
 These tasks are useful when you want to run or repeat a single stage. Run them in
 pipeline order, using the previous stage's output as the next stage's input.

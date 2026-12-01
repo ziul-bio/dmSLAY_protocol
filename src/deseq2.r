@@ -8,10 +8,7 @@ if (any(args %in% c("--help", "-h"))) {
     "      Peptide count table. Must contain ID and peptide columns, plus sample counts.\n",
     "  --coldata-file, --coldata, --samples FILE\n",
     "      Metadata file with a sample column and a group/condition column.\n",
-    "      Required unless --groups is provided.\n",
-    "  --groups SAMPLE=GROUP[,SAMPLE=GROUP...]\n",
-    "      Assign groups directly; entries may be comma- or semicolon-separated.\n",
-    "      Required unless --coldata-file is provided.\n\n",
+    "      Required.\n\n",
     "Analysis options:\n",
     "  --reference, --ref GROUP\n",
     "      Reference group. Defaults to the first group in the sample metadata.\n",
@@ -66,17 +63,25 @@ get_arg <- function(name, aliases = character(), default = NULL) {
 
 count_file <- get_arg("count-file", c("counts", "count"))
 coldata_file <- get_arg("coldata-file", c("coldata", "samples"))
-groups_arg <- get_arg("groups")
 reference <- get_arg("reference", c("ref"))
 treatment <- get_arg("treatment", c("contrast"))
 output_dir <- get_arg("output-dir", c("output"))
-if (is.null(output_dir)) {
-  output_dir <- file.path(dirname(dirname(count_file)), "deseq2")
-}
 alpha <- as.numeric(get_arg("alpha", default = "0.05"))
 lfc_threshold <- as.numeric(get_arg("lfc-threshold", default = "1"))
 minimum_count <- as.integer(get_arg("minimum-count", default = "30"))
 
+if ("--groups" %in% args || any(startsWith(args, "--groups="))) {
+  stop("--groups is no longer supported; provide sample groups in --coldata-file")
+}
+if (is.null(count_file) || !nzchar(count_file)) {
+  stop("Missing required --count-file")
+}
+if (is.null(coldata_file) || !nzchar(coldata_file)) {
+  stop("Missing required --coldata-file")
+}
+if (is.null(output_dir)) {
+  output_dir <- file.path(dirname(dirname(count_file)), "deseq2")
+}
 if (is.na(alpha) || alpha <= 0 || alpha >= 1) {
   stop("--alpha must be a number greater than 0 and less than 1")
 }
@@ -112,92 +117,54 @@ if (any(is.na(counts)) || any(counts < 0)) {
 rownames(counts) <- count_matrix$ID
 
 
-
-# Parse comma- or semicolon-separated SAMPLE=GROUP (or SAMPLE:GROUP) entries.
-# Returns a named vector aligned to sample_columns; missing samples remain NA.
-# Stops if an entry is malformed or names a sample absent from the count table.
-parse_groups <- function(value) {
-  entries <- trimws(strsplit(value, "[,;]", perl = TRUE)[[1]])
-  entries <- entries[nzchar(entries)]
-  groups <- rep(NA_character_, length(sample_columns))
-  names(groups) <- sample_columns
-
-  for (entry in entries) {
-    pair <- regexec("^([^:=]+)\\s*[:=]\\s*(.+)$", entry)
-    match <- regmatches(entry, pair)[[1]]
-    if (length(match) != 3) {
-      stop("Invalid --groups entry '", entry, "'. Use SAMPLE=GROUP.")
-    }
-    sample <- trimws(match[2])
-    group <- trimws(match[3])
-    if (!sample %in% sample_columns) {
-      stop("Unknown sample in --groups: ", sample)
-    }
-    groups[sample] <- group
-  }
-  groups
+if (!file.exists(coldata_file)) {
+  stop("Coldata file not found: ", coldata_file)
+}
+separator <- if (grepl("\\.(csv|txt)$", coldata_file, ignore.case = TRUE)) {
+  if (grepl("\\.csv$", coldata_file, ignore.case = TRUE)) "," else "\t"
+} else {
+  "\t"
 }
 
+# Building the coldate data frame from the supplied file. We try to guess which columns are the sample and group columns.
+supplied_coldata <- read.delim(coldata_file, sep = separator, check.names = FALSE)
 
-# if --groups is provided, parse it; otherwise, read the coldata file.
-if (!is.null(groups_arg)) {
-  coldata <- data.frame(
-    row.names = sample_columns,
-    group = parse_groups(groups_arg),
-    check.names = FALSE
-  )
-} else if (!is.null(coldata_file)) {
-  if (!file.exists(coldata_file)) {
-    stop("Coldata file not found: ", coldata_file)
-  }
-  separator <- if (grepl("\\.(csv|txt)$", coldata_file, ignore.case = TRUE)) {
-    if (grepl("\\.csv$", coldata_file, ignore.case = TRUE)) "," else "\t"
-  } else {
-    "\t"
-  }
+sample_column <- intersect(
+  c("sample", "sample_id", "sample_name", "Sample", "SampleID", "name"),
+  names(supplied_coldata)
+)[1]
+group_column <- intersect(
+  c("group", "condition", "treatment", "phenotype"),
+  names(supplied_coldata)
+)[1]
+if (is.na(sample_column) || is.na(group_column)) {
+  stop("Coldata must contain a sample column and a group/condition column")
+}
 
-  # Building the coldate data frame from the supplied file. We try to guess which columns are the sample and group columns.
-  supplied_coldata <- read.delim(coldata_file, sep = separator, check.names = FALSE)
-
-  sample_column <- intersect(
-    c("sample", "sample_id", "sample_name", "Sample", "SampleID", "name"),
-    names(supplied_coldata)
-  )[1]
-  group_column <- intersect(
-    c("group", "condition", "treatment", "phenotype"),
-    names(supplied_coldata)
-  )[1]
-  if (is.na(sample_column) || is.na(group_column)) {
-    stop("Coldata must contain a sample column and a group/condition column")
-  }
-
-  duplicate_samples <- supplied_coldata[[sample_column]][
-    duplicated(supplied_coldata[[sample_column]])
-  ]
-  if (length(duplicate_samples) > 0) {
-    stop("Duplicate sample in coldata: ", duplicate_samples[1])
-  }
+duplicate_samples <- supplied_coldata[[sample_column]][
+  duplicated(supplied_coldata[[sample_column]])
+]
+if (length(duplicate_samples) > 0) {
+  stop("Duplicate sample in coldata: ", duplicate_samples[1])
+}
 
 # building the coldata data frame with row names as sample names and a single group column. 
 # We check for missing or extra samples compared to the count table.
-  coldata <- data.frame(
-    row.names = as.character(supplied_coldata[[sample_column]]),
-    group = as.character(supplied_coldata[[group_column]]),
-    check.names = FALSE
-  )
-  missing_samples <- setdiff(sample_columns, rownames(coldata))
-  extra_samples <- setdiff(rownames(coldata), sample_columns)
-  if (length(missing_samples) > 0) {
-    stop("Samples missing from coldata: ", paste(missing_samples, collapse = ", "))
-  }
-  if (length(extra_samples) > 0) {
-    stop("Coldata contains samples absent from the count table: ",
-         paste(extra_samples, collapse = ", "))
-  }
-  coldata <- coldata[sample_columns, , drop = FALSE]
-} else {
-  stop("No sample groups provided. Use --coldata-file or --groups.")
+coldata <- data.frame(
+  row.names = as.character(supplied_coldata[[sample_column]]),
+  group = as.character(supplied_coldata[[group_column]]),
+  check.names = FALSE
+)
+missing_samples <- setdiff(sample_columns, rownames(coldata))
+extra_samples <- setdiff(rownames(coldata), sample_columns)
+if (length(missing_samples) > 0) {
+  stop("Samples missing from coldata: ", paste(missing_samples, collapse = ", "))
 }
+if (length(extra_samples) > 0) {
+  stop("Coldata contains samples absent from the count table: ",
+       paste(extra_samples, collapse = ", "))
+}
+coldata <- coldata[sample_columns, , drop = FALSE]
 
 if (anyNA(coldata$group) || any(trimws(coldata$group) == "")) {
   stop("Every sample must have a group")
@@ -251,10 +218,9 @@ if (is.null(treatment) || !nzchar(treatment)) {
   treatments <- treatments[nzchar(treatments)]
 }
 
-
-
 # Create the output directory and choose groups to compare against the reference.
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+
 
 # Loop through each treatment group and perform DESeq2 analysis against the reference group.
 for (treatment_group in treatments) {
@@ -289,7 +255,7 @@ for (treatment_group in treatments) {
     all.x = FALSE,
     sort = FALSE
   )
-
+  #################### Save Results ####################
   # Save the result table to a TSV file in the output directory, with a filename that includes the treatment and reference group names.
   comparison <- paste0(treatment_group, "_vs_", reference)
   safe_comparison <- gsub("[^A-Za-z0-9._-]", "_", comparison)
@@ -301,6 +267,7 @@ for (treatment_group in treatments) {
     row.names = FALSE
   )
 
+  #################### Plot Results ####################
   up <- sum(result_table$DE == "Upregulated")
   down <- sum(result_table$DE == "Downregulated")
 
