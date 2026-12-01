@@ -14,6 +14,7 @@ FIVE_PRIME_FLANK=""
 THREE_PRIME_FLANK=""
 THREADS=32
 MINIMUM_COUNT=10
+MINIMUM_PEPTIDE_LENGTH=1
 COLDATA_FILE=""
 DESEQ2_REFERENCE=""
 DESEQ2_TREATMENT=""
@@ -40,6 +41,7 @@ Options:
   -r, --reverse-sequence SEQ   Alias for 3-prime flanking sequence
   -t, --threads N                  Worker threads
   -m, --minimum-count N            Minimum peptide read count
+  --minimum-peptide-length N       Minimum peptide length (default: 1)
   --deseq2-reference GROUP         DESeq2 reference group
   --deseq2-treatment GROUP         DESeq2 treatment group(s), comma-separated
   --deseq2-output-dir DIR          DESeq2 output directory
@@ -61,6 +63,7 @@ while [[ $# -gt 0 ]]; do
         -r|--reverse-sequence) THREE_PRIME_FLANK="$2"; shift 2 ;;
         -t|--threads) THREADS="$2"; shift 2 ;;
         -m|--minimum-count) MINIMUM_COUNT="$2"; shift 2 ;;
+        --minimum-peptide-length) MINIMUM_PEPTIDE_LENGTH="$2"; shift 2 ;;
         --coldata-file|--coldata) COLDATA_FILE="$2"; shift 2 ;;
         --deseq2-reference|--reference) DESEQ2_REFERENCE="$2"; shift 2 ;;
         --deseq2-treatment|--treatment) DESEQ2_TREATMENT="$2"; shift 2 ;;
@@ -79,6 +82,11 @@ missing_args=()
 if ((${#missing_args[@]} > 0)); then
     printf 'Error: missing required arguments: %s\n' "${missing_args[*]}" >&2
     printf 'Run with --help to see usage.\n' >&2
+    exit 2
+fi
+
+if [[ ! "$MINIMUM_PEPTIDE_LENGTH" =~ ^[0-9]+$ ]]; then
+    echo "Error: --minimum-peptide-length must be one or greater" >&2
     exit 2
 fi
 
@@ -107,7 +115,8 @@ bash "$SCRIPT_DIR/trim_reads.sh" \
 python3 "$SCRIPT_DIR/count_reads.py" \
     --input_dir "$TRIMMED_DIR" \
     --output_dir "$RESULTS_DIR" \
-    --minimum-count "$MINIMUM_COUNT"
+    --minimum-count "$MINIMUM_COUNT" \
+    --minimum-peptide-length "$MINIMUM_PEPTIDE_LENGTH"
 
 DESEQ2_ARGS=(
     "$SCRIPT_DIR/deseq2.r"

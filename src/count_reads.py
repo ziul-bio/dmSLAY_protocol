@@ -18,7 +18,16 @@ parser.add_argument(
 )
 parser.add_argument('--minimum-count', '-m', type=int, default=10,
                     help='Minimum total read count to include a peptide (default: 10)')
+parser.add_argument(
+    '--minimum-peptide-length',
+    type=int,
+    default=1,
+    help='Minimum peptide length to include (default: 1)',
+)
 args = parser.parse_args()
+
+if args.minimum_peptide_length < 0:
+    parser.error("--minimum-peptide-length must be one or greater")
 
 input_dir = Path(args.input_dir)
 if not input_dir.is_dir():
@@ -40,6 +49,7 @@ print("#####################################################")
 
 # Count nucleotide sequences and aggregate synonymous sequences by peptide.
 sample_names = []
+nucleotide_counts_by_sample = {}
 peptide_counts = {}
 
 for input_fasta in sorted(input_dir.glob("*.fasta")):
@@ -50,6 +60,7 @@ for input_fasta in sorted(input_dir.glob("*.fasta")):
     counts = Counter()
     for record in SeqIO.parse(input_fasta, "fasta"):
         counts[str(record.seq).upper()] += 1
+    nucleotide_counts_by_sample[sample] = counts
 
     for sequence, count in counts.items():
         peptide = str(Seq(sequence).translate(to_stop=True))
@@ -59,6 +70,20 @@ for input_fasta in sorted(input_dir.glob("*.fasta")):
 
 if not sample_names:
     parser.error(f"no .fasta files found in {input_dir}")
+
+raw_counts_dir = output_dir / "raw_counts"
+raw_counts_dir.mkdir(parents=True, exist_ok=True)
+for sample, counts in nucleotide_counts_by_sample.items():
+    sequences = sorted(counts)
+    raw_counts = pl.DataFrame(
+        {
+            "sequence": sequences,
+            "read_count": [counts[sequence] for sequence in sequences],
+        },
+        schema={"sequence": pl.String, "read_count": pl.Int64},
+    )
+    raw_output_file = raw_counts_dir / f"{sample}_raw_read_counts.tsv"
+    raw_counts.write_csv(raw_output_file, separator="\t")
 
 rows = []
 for peptide, counts_by_sample in peptide_counts.items():
@@ -73,7 +98,10 @@ merged = merged.with_columns(
     pl.sum_horizontal(sample_names).alias("row_sum"),
     pl.col("peptide").str.len_chars().alias("peptide_length"),
 )
-filtered = merged.filter(pl.col("row_sum") >= args.minimum_count)
+filtered = merged.filter(
+    (pl.col("row_sum") >= args.minimum_count)
+    & (pl.col("peptide_length") >= args.minimum_peptide_length)
+)
 filtered = filtered.sort("row_sum", descending=True)
 
 
@@ -89,5 +117,6 @@ filtered = filtered.with_columns(
 output_file = output_dir / "peptide_read_counts.txt"
 filtered.write_csv(output_file, separator="\t")
 
+print(f"\nRaw per-sample read counts saved to {raw_counts_dir}")
 print(f"\nDone! Results saved to {output_file}")
 print("\n" * 3, end="")  # adds three blank lines
