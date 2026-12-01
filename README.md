@@ -18,7 +18,15 @@ Pixi installs the tools and R/Python packages declared in `pixi.toml`. The commi
 
 ## 2. Prepare paired-read inputs
 
-Place the FASTQ files in an input directory. Every sample must have both mates.
+Place all FASTQ files in the following directory structure:
+
+```text
+data/<parent-name>/FASTQ/
+```
+
+Replace `<parent-name>` with a descriptive name for the analysis or sample set. This name 
+will also be used to generate and organize the corresponding output directories.
+
 The workflow recognizes common naming patterns such as:
 
 ```text
@@ -28,7 +36,9 @@ sample_F.fastq.gz    sample_R.fastq.gz
 sample_L001_R1_001.fastq.gz   sample_L001_R2_001.fastq.gz
 ```
 
-If a mate is missing, merging stops and prints the sample and unmatched filename. If the name of your reads do not match one of the above, you will get a error message: "no paired FASTQ files found!" To fix just, rename your reads accordanlly.
+Every sample must have both mates. If a mate is missing, merging stops and prints the sample and 
+unmatched filename. If the name of your reads do not match one of the above, you will get a error message: 
+"no paired FASTQ files found!" To fix just, rename your reads accordanlly.
 
 ### Identifying the 5-prime and 3-prime inputs
 
@@ -72,7 +82,8 @@ S6	Treated
 Every count-table sample must occur exactly once in the metadata. If no reference
 group is specified, the first group is used. If no treatment is specified, each
 non-reference group is compared against the reference. Set `--deseq2-output-dir`
-to change the output location. The default minimum row sum count for DESeq2 is set to 30, but can be mofified using `--minimum-count`.
+to change the output location. The default minimum row sum count for DESeq2 is set to 30, 
+but can be mofified using `--minimum-count`.
 
 To see a full list of arguments available for Deseq2, run:
 ```bash
