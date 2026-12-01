@@ -1,3 +1,41 @@
+args <- commandArgs(trailingOnly = TRUE)
+
+if (any(args %in% c("--help", "-h"))) {
+  cat(
+    "Usage: pixi run deseq2 --count-file FILE [options]\n\n",
+    "Required inputs:\n",
+    "  --count-file, --counts, --count FILE\n",
+    "      Peptide count table. Must contain ID and peptide columns, plus sample counts.\n",
+    "  --coldata-file, --coldata, --samples FILE\n",
+    "      Metadata file with a sample column and a group/condition column.\n",
+    "      Required unless --groups is provided.\n",
+    "  --groups SAMPLE=GROUP[,SAMPLE=GROUP...]\n",
+    "      Assign groups directly; entries may be comma- or semicolon-separated.\n",
+    "      Required unless --coldata-file is provided.\n\n",
+    "Analysis options:\n",
+    "  --reference, --ref GROUP\n",
+    "      Reference group. Defaults to the first group in the sample metadata.\n",
+    "  --treatment, --contrast GROUP[,GROUP...]\n",
+    "      Treatment group(s) to compare against the reference. Defaults to all\n",
+    "      non-reference groups; entries may be comma- or semicolon-separated.\n",
+    "  --output-dir, --output DIR\n",
+    "      Output directory. Defaults to dirname(dirname(FILE))/deseq2.\n",
+    "  --alpha NUMBER\n",
+    "      Adjusted p-value significance threshold, between 0 and 1 (default: 0.05).\n",
+    "  --lfc-threshold NUMBER\n",
+    "      Minimum absolute log2 fold-change for calling differential expression\n",
+    "      (default: 1).\n",
+    "  --minimum-count INTEGER\n",
+    "      Minimum total count required to retain a peptide (default: 30).\n",
+    "  -h, --help\n",
+    "      Show this help and exit.\n\n",
+    "Options may be written as --option VALUE or --option=VALUE.\n",
+    "Metadata files may be TSV or CSV and must contain sample and group columns.\n",
+    sep = ""
+  )
+  quit(save = "no", status = 0, runLast = FALSE)
+}
+
 cat(
   "\n************************************************\n",
   "             Starting DESeq2 analysis...          \n",
@@ -9,8 +47,6 @@ suppressPackageStartupMessages({
   library(DESeq2)
   library(ggplot2)
 })
-
-args <- commandArgs(trailingOnly = TRUE)
 
 get_arg <- function(name, aliases = character(), default = NULL) {
   names <- c(name, aliases)
@@ -28,7 +64,7 @@ get_arg <- function(name, aliases = character(), default = NULL) {
   default
 }
 
-count_file <- get_arg("count-file", c("counts", "count"), "results/counts/peptide_read_counts.txt")
+count_file <- get_arg("count-file", c("counts", "count"))
 coldata_file <- get_arg("coldata-file", c("coldata", "samples"))
 groups_arg <- get_arg("groups")
 reference <- get_arg("reference", c("ref"))
@@ -181,6 +217,10 @@ if (!reference %in% groups) {
 coldata$group <- factor(coldata$group, levels = c(reference, setdiff(groups, reference)))
 
 
+
+
+
+
 ######################################################
 #      Create DESeq2 dataset and run the analysis
 ######################################################
@@ -310,8 +350,3 @@ for (treatment_group in treatments) {
   summary(result)
   cat("Wrote", safe_comparison, "results to", output_dir, "\n")
 }
-
-
-
-
-

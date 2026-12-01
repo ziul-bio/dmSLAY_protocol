@@ -72,9 +72,12 @@ S6	Treated
 Every count-table sample must occur exactly once in the metadata. If no reference
 group is specified, the first group is used. If no treatment is specified, each
 non-reference group is compared against the reference. Set `--deseq2-output-dir`
-to change the output location. The minimum count for DESeq2 is 30 by default.
+to change the output location. The default minimum row sum count for DESeq2 is set to 30, but can be mofified using `--minimum-count`.
 
-
+To see a full list of arguments available for Deseq2, run:
+```bash
+pixi run deseq2 --help
+```
 
 
 ## 4. Run the full analysis
