@@ -16,14 +16,19 @@ if (any(args %in% c("--help", "-h"))) {
     "      Treatment group(s) to compare against the reference. Defaults to all\n",
     "      non-reference groups; entries may be comma- or semicolon-separated.\n",
     "  --output-dir, --output DIR\n",
-    "      Output directory. Defaults to dirname(dirname(FILE))/deseq2.\n",
+    "      Output directory for per-comparison results, plots, and the combined\n",
+    "      deseq2_res_full.csv file. Defaults to dirname(dirname(FILE))/deseq2.\n",
     "  --alpha NUMBER\n",
     "      Adjusted p-value significance threshold, between 0 and 1 (default: 0.05).\n",
     "  --lfc-threshold NUMBER\n",
     "      Minimum absolute log2 fold-change for calling differential expression\n",
-    "      (default: 1).\n",
+    "      (default: 0.5).\n",
+    "  --wild-type-peptide, --wt SEQUENCE\n",
+    "      Include comparison columns in the combined results only when this peptide's\n",
+    "      log2 fold-change is at most the negative of --lfc-threshold; without it, no comparisons\n",
+    "      are merged into the combined results.\n",
     "  --minimum-count INTEGER\n",
-    "      Minimum total count required to retain a peptide (default: 30).\n",
+    "      Minimum count in the reference group required to retain a peptide (default: 30).\n",
     "  -h, --help\n",
     "      Show this help and exit.\n\n",
     "Options may be written as --option VALUE or --option=VALUE.\n",
@@ -67,7 +72,8 @@ reference <- get_arg("reference", c("ref"))
 treatment <- get_arg("treatment", c("contrast"))
 output_dir <- get_arg("output-dir", c("output"))
 alpha <- as.numeric(get_arg("alpha", default = "0.05"))
-lfc_threshold <- as.numeric(get_arg("lfc-threshold", default = "1"))
+lfc_threshold <- as.numeric(get_arg("lfc-threshold", default = "0.5"))
+wild_type_peptide <- get_arg("wild-type-peptide", c("wild-type", "wt"))
 minimum_count <- as.integer(get_arg("minimum-count", default = "30"))
 
 if ("--groups" %in% args || any(startsWith(args, "--groups="))) {
@@ -88,6 +94,9 @@ if (is.na(alpha) || alpha <= 0 || alpha >= 1) {
 if (is.na(lfc_threshold) || lfc_threshold < 0) {
   stop("--lfc-threshold must be zero or greater")
 }
+if (!is.null(wild_type_peptide) && !nzchar(wild_type_peptide)) {
+  stop("--wild-type-peptide must not be empty")
+}
 if (is.na(minimum_count) || minimum_count <= 0) {
   stop("--minimum-count must be greater than 0")
 }
@@ -102,6 +111,17 @@ metadata_columns <- intersect(
 )
 if (!"ID" %in% names(count_matrix) || !"peptide" %in% names(count_matrix)) {
   stop("Count table must contain ID and peptide columns")
+}
+wild_type_id <- NULL
+if (!is.null(wild_type_peptide)) {
+  wild_type_rows <- which(count_matrix$peptide == wild_type_peptide)
+  if (length(wild_type_rows) == 0) {
+    stop("Wild-type peptide not found in count table: ", wild_type_peptide)
+  }
+  if (length(wild_type_rows) > 1) {
+    stop("Wild-type peptide matches multiple count-table rows: ", wild_type_peptide)
+  }
+  wild_type_id <- count_matrix$ID[wild_type_rows]
 }
 
 sample_columns <- setdiff(names(count_matrix), metadata_columns)
@@ -197,10 +217,14 @@ dds <- DESeqDataSetFromMatrix(
   colData = coldata,
   design = ~group
 )
-keep <- rowSums(counts(dds)) >= minimum_count
+reference_samples <- colData(dds)$group == reference
+keep <- rowSums(counts(dds)[, reference_samples, drop = FALSE]) >= minimum_count
 dds <- dds[keep, , drop = FALSE]
 if (nrow(dds) == 0) {
   stop("No peptides remain after the minimum-count filter")
+}
+if (!is.null(wild_type_id) && !wild_type_id %in% rownames(counts(dds))) {
+  stop("Wild-type peptide was removed by the minimum-count filter: ", wild_type_peptide)
 }
 
 # Main DESeq2 analysis: relevel the group factor to set the reference group, then run DESeq.
@@ -220,6 +244,8 @@ if (is.null(treatment) || !nzchar(treatment)) {
 
 # Create the output directory and choose groups to compare against the reference.
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+res_full <- count_matrix[, c("ID", setdiff(names(count_matrix), "ID"))]
+res_full <- res_full[res_full$ID %in% rownames(counts(dds)), , drop = FALSE]
 
 
 # Loop through each treatment group and perform DESeq2 analysis against the reference group.
@@ -246,8 +272,47 @@ for (treatment_group in treatments) {
     levels = c("Upregulated", "Downregulated", "Not significant")
   )
 
+  comparison <- paste0(treatment_group, "_vs_", reference)
+  safe_comparison <- gsub("[^A-Za-z0-9._-]", "_", comparison)
   result_table <- as.data.frame(result)
   result_table$ID <- rownames(result_table)
+  include_in_full <- FALSE
+  if (is.null(wild_type_id)) {
+    cat(
+      "Omitting ", safe_comparison,
+      " from combined results: no wild-type peptide was supplied\n",
+      sep = ""
+    )
+  } else {
+    wild_type_lfc <- result_table$log2FoldChange[
+      match(wild_type_id, result_table$ID)
+    ]
+    include_in_full <- length(wild_type_lfc) == 1 &&
+      !is.na(wild_type_lfc) &&
+      wild_type_lfc <= -lfc_threshold
+    if (!include_in_full) {
+      cat(
+        "Omitting ", safe_comparison,
+        " from combined results: wild-type log2 fold-change ",
+        if (length(wild_type_lfc) == 0 || is.na(wild_type_lfc)) {
+          "is unavailable"
+        } else {
+          paste0(wild_type_lfc, " is greater than ", -lfc_threshold)
+        },
+        "\n",
+        sep = ""
+      )
+    }
+  }
+  if (include_in_full) {
+    result_columns <- setdiff(names(result_table), "ID")
+    result_indices <- match(res_full$ID, result_table$ID)
+    for (column in result_columns) {
+      res_full[[paste0(column, "_", safe_comparison)]] <-
+        result_table[[column]][result_indices]
+    }
+  }
+
   result_table <- merge(
     count_matrix,
     result_table,
@@ -257,8 +322,6 @@ for (treatment_group in treatments) {
   )
   #################### Save Results ####################
   # Save the result table to a TSV file in the output directory, with a filename that includes the treatment and reference group names.
-  comparison <- paste0(treatment_group, "_vs_", reference)
-  safe_comparison <- gsub("[^A-Za-z0-9._-]", "_", comparison)
   write.table(
     result_table,
     file = file.path(output_dir, paste0("deseq2_", safe_comparison, ".csv")),
@@ -317,3 +380,12 @@ for (treatment_group in treatments) {
   summary(result)
   cat("Wrote", safe_comparison, "results to", output_dir, "\n")
 }
+
+write.table(
+  res_full,
+  file = file.path(output_dir, "deseq2_res_full.csv"),
+  sep = ",",
+  quote = FALSE,
+  row.names = FALSE
+)
+cat("Wrote combined DESeq2 results to", output_dir, "\n")
