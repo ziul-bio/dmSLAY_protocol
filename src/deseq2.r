@@ -17,7 +17,7 @@ if (any(args %in% c("--help", "-h"))) {
     "      non-reference groups; entries may be comma- or semicolon-separated.\n",
     "  --output-dir, --output DIR\n",
     "      Output directory for per-comparison results, plots, and (when a wild-type\n",
-    "      peptide is provided) the combined deseq2_res_full.csv file.\n",
+    "      peptide is provided) the combined deseq2_res_full.xlsx file.\n",
     "      Defaults to dirname(dirname(FILE))/deseq2.\n",
     "  --alpha NUMBER\n",
     "      Adjusted p-value significance threshold, between 0 and 1 (default: 0.05).\n",
@@ -108,7 +108,13 @@ if (!file.exists(count_file)) {
   stop("Count table not found: ", count_file)
 }
 
-count_matrix <- read.delim(count_file, check.names = FALSE)
+count_matrix <- readr::read_tsv(
+  count_file,
+  col_types = cols(ID = col_character(), .default = col_guess()),
+  name_repair = "minimal",
+  trim_ws = FALSE,
+  show_col_types = FALSE
+)
 metadata_columns <- intersect(
   c("ID", "peptide", "row_sum", "peptide_length"),
   names(count_matrix)
@@ -118,22 +124,28 @@ if (!"ID" %in% names(count_matrix) || !"peptide" %in% names(count_matrix)) {
 }
 wild_type_id <- NULL
 if (!is.null(wild_type_peptide)) {
-  wild_type_rows <- which(count_matrix$peptide == wild_type_peptide)
-  if (length(wild_type_rows) == 0) {
+  wild_type_ids <- count_matrix %>%
+    filter(peptide == .env$wild_type_peptide) %>%
+    pull(ID)
+  if (length(wild_type_ids) == 0) {
     stop("Wild-type peptide not found in count table: ", wild_type_peptide)
   }
-  if (length(wild_type_rows) > 1) {
+  if (length(wild_type_ids) > 1) {
     stop("Wild-type peptide matches multiple count-table rows: ", wild_type_peptide)
   }
-  wild_type_id <- count_matrix$ID[wild_type_rows]
+  wild_type_id <- first(wild_type_ids)
 }
 
-sample_columns <- setdiff(names(count_matrix), metadata_columns)
+sample_columns <- count_matrix %>%
+  select(-any_of(metadata_columns)) %>%
+  names()
 if (length(sample_columns) == 0) {
   stop("Count table contains no sample columns")
 }
 
-counts <- as.matrix(count_matrix[, sample_columns, drop = FALSE])
+counts <- count_matrix %>%
+  select(all_of(sample_columns)) %>%
+  as.matrix()
 storage.mode(counts) <- "integer"
 if (any(is.na(counts)) || any(counts < 0)) {
   stop("Sample count columns must contain non-negative integers")
@@ -144,14 +156,16 @@ rownames(counts) <- count_matrix$ID
 if (!file.exists(coldata_file)) {
   stop("Coldata file not found: ", coldata_file)
 }
-separator <- if (grepl("\\.(csv|txt)$", coldata_file, ignore.case = TRUE)) {
-  if (grepl("\\.csv$", coldata_file, ignore.case = TRUE)) "," else "\t"
-} else {
-  "\t"
-}
+separator <- if (str_detect(str_to_lower(coldata_file), "\\.csv$")) "," else "\t"
 
 # Building the coldate data frame from the supplied file. We try to guess which columns are the sample and group columns.
-supplied_coldata <- read.delim(coldata_file, sep = separator, check.names = FALSE)
+supplied_coldata <- readr::read_delim(
+  coldata_file,
+  delim = separator,
+  name_repair = "minimal",
+  trim_ws = FALSE,
+  show_col_types = FALSE
+)
 
 sample_column <- intersect(
   c("sample", "sample_id", "sample_name", "Sample", "SampleID", "name"),
@@ -165,37 +179,45 @@ if (is.na(sample_column) || is.na(group_column)) {
   stop("Coldata must contain a sample column and a group/condition column")
 }
 
-duplicate_samples <- supplied_coldata[[sample_column]][
-  duplicated(supplied_coldata[[sample_column]])
-]
+duplicate_samples <- supplied_coldata %>%
+  count(.data[[sample_column]], name = "n") %>%
+  filter(n > 1) %>%
+  pull(1)
 if (length(duplicate_samples) > 0) {
   stop("Duplicate sample in coldata: ", duplicate_samples[1])
 }
 
-# building the coldata data frame with row names as sample names and a single group column. 
-# We check for missing or extra samples compared to the count table.
-coldata <- data.frame(
-  row.names = as.character(supplied_coldata[[sample_column]]),
-  group = as.character(supplied_coldata[[group_column]]),
-  check.names = FALSE
-)
-missing_samples <- setdiff(sample_columns, rownames(coldata))
-extra_samples <- setdiff(rownames(coldata), sample_columns)
+# Match metadata to the count-table sample order and reject missing or extra samples.
+coldata <- supplied_coldata %>%
+  transmute(
+    sample = as.character(.data[[sample_column]]),
+    group = as.character(.data[[group_column]])
+  )
+sample_names <- tibble(sample = sample_columns)
+available_samples <- coldata %>% distinct(sample)
+missing_samples <- sample_names %>%
+  anti_join(available_samples, by = "sample") %>%
+  pull(sample)
+extra_samples <- available_samples %>%
+  anti_join(sample_names, by = "sample") %>%
+  pull(sample)
 if (length(missing_samples) > 0) {
-  stop("Samples missing from coldata: ", paste(missing_samples, collapse = ", "))
+  stop("Samples missing from coldata: ", str_c(missing_samples, collapse = ", "))
 }
 if (length(extra_samples) > 0) {
   stop("Coldata contains samples absent from the count table: ",
-       paste(extra_samples, collapse = ", "))
+       str_c(extra_samples, collapse = ", "))
 }
-coldata <- coldata[sample_columns, , drop = FALSE]
+coldata <- coldata %>%
+  slice(match(sample_columns, sample)) %>%
+  column_to_rownames("sample")
 
-if (anyNA(coldata$group) || any(trimws(coldata$group) == "")) {
+if (anyNA(coldata$group) || any(str_trim(coldata$group) == "")) {
   stop("Every sample must have a group")
 }
-coldata$group <- trimws(coldata$group)
+coldata <- coldata %>% mutate(group = str_trim(group))
 
-groups <- unique(coldata$group)
+groups <- coldata %>% distinct(group) %>% pull(group)
 if (length(groups) < 2) {
   stop("At least two groups are required for DESeq2")
 }
@@ -205,10 +227,8 @@ if (is.null(reference) || !nzchar(reference)) {
 if (!reference %in% groups) {
   stop("Reference group '", reference, "' was not found in the sample groups")
 }
-coldata$group <- factor(coldata$group, levels = c(reference, setdiff(groups, reference)))
-
-
-
+coldata <- coldata %>%
+  mutate(group = factor(group, levels = c(reference, setdiff(groups, reference))))
 
 
 
@@ -241,14 +261,16 @@ dds <- DESeq(dds)
 if (is.null(treatment) || !nzchar(treatment)) {
   treatments <- setdiff(levels(coldata$group), reference)
 } else {
-  treatments <- trimws(strsplit(treatment, "[,;]", perl = TRUE)[[1]])
-  treatments <- treatments[nzchar(treatments)]
+  treatments <- str_split(treatment, "[,;]") %>%
+    first() %>%
+    str_trim() %>%
+    discard(~ .x == "")
 }
 
 # Create the output directory and choose groups to compare against the reference.
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
-res_full <- count_matrix[, c("ID", setdiff(names(count_matrix), "ID"))]
-res_full <- res_full[res_full$ID %in% rownames(counts(dds)), , drop = FALSE]
+res_full <- count_matrix %>%
+  filter(ID %in% rownames(counts(dds)))
 
 
 #################################################################################
@@ -266,22 +288,24 @@ for (treatment_group in treatments) {
   cat("\nAnalyzing ", treatment_group, " vs ", reference, "\n", sep = "")
   result <- results(dds, alpha = alpha,
                     contrast = c("group", treatment_group, reference))
-  
-  result$DE <- ifelse(
-    !is.na(result$padj) & result$padj < alpha &
-      abs(result$log2FoldChange) >= lfc_threshold,
-    ifelse(result$log2FoldChange > 0, "Upregulated", "Downregulated"),
-    "Not significant"
-  )
-  result$DE <- factor(
-    result$DE,
-    levels = c("Upregulated", "Downregulated", "Not significant")
-  )
 
   comparison <- paste0(treatment_group, "_vs_", reference)
-  safe_comparison <- gsub("[^A-Za-z0-9._-]", "_", comparison)
-  result_table <- as.data.frame(result)
-  result_table$ID <- rownames(result_table)
+  safe_comparison <- str_replace_all(comparison, "[^A-Za-z0-9._-]", "_")
+  result_table <- as_tibble(result, rownames = "ID") %>%
+    mutate(
+      significant = !is.na(padj) & padj < alpha &
+        abs(log2FoldChange) >= lfc_threshold,
+      DE = case_when(
+        significant & log2FoldChange > 0 ~ "Upregulated",
+        significant & log2FoldChange <= 0 ~ "Downregulated",
+        TRUE ~ "Not significant"
+      ),
+      DE = factor(
+        DE,
+        levels = c("Upregulated", "Downregulated", "Not significant")
+      )
+    ) %>%
+    select(-significant)
 
   # Selecting which comparisons to include in the combined results based on the wild-type peptide's log2 fold-change.
   include_in_full <- FALSE
@@ -292,9 +316,9 @@ for (treatment_group in treatments) {
       sep = ""
     )
   } else {
-    wild_type_lfc <- result_table$log2FoldChange[
-      match(wild_type_id, result_table$ID)
-    ]
+    wild_type_lfc <- result_table %>%
+      filter(as.character(ID) == as.character(wild_type_id)) %>%
+      pull(log2FoldChange)
     include_in_full <- length(wild_type_lfc) == 1 &&
       !is.na(wild_type_lfc) &&
       wild_type_lfc <= -lfc_threshold
@@ -313,34 +337,28 @@ for (treatment_group in treatments) {
     }
   }
   if (include_in_full) {
-    result_columns <- setdiff(names(result_table), "ID")
-    result_indices <- match(res_full$ID, result_table$ID)
-    for (column in result_columns) {
-      res_full[[paste0(column, "_", safe_comparison)]] <-
-        result_table[[column]][result_indices]
-    }
+    comparison_results <- result_table %>%
+      rename_with(~ paste0(.x, "_", safe_comparison), -ID)
+    res_full <- left_join(res_full, comparison_results, by = "ID")
   }
 
   #################### Merge comparison groups and save results as individual tables ####################
-  result_table <- merge(
-    count_matrix,
-    result_table,
-    by = "ID",
-    all.x = FALSE,
-    sort = FALSE
-  )
+  result_table <- inner_join(count_matrix, result_table, by = "ID")
   # Save the result table to a csv file in the output directory, with a filename that includes the treatment and reference group names.
-  write.table(
+  write_csv(
     result_table,
-    file = file.path(output_dir, paste0("deseq2_", safe_comparison, ".csv")),
-    sep = ",",
-    quote = FALSE,
-    row.names = FALSE
+    file.path(output_dir, paste0("deseq2_", safe_comparison, ".csv")),
+    na = "NA"
   )
 
   #################### Plot Results - Volcano Plot ####################
-  up <- sum(result_table$DE == "Upregulated")
-  down <- sum(result_table$DE == "Downregulated")
+  expression_counts <- result_table %>%
+    summarise(
+      up = sum(DE == "Upregulated"),
+      down = sum(DE == "Downregulated")
+    )
+  up <- expression_counts$up
+  down <- expression_counts$down
 
   x_range <- range(result_table$log2FoldChange, finite = TRUE)
   y_range <- range(-log10(result_table$pvalue), finite = TRUE)
@@ -396,46 +414,21 @@ for (treatment_group in treatments) {
 # Final results table: filter to wild-type length and add diff_seq and changes columns.
 
 
-# Adding Diff in sequence compared to wild-type: "-" for same residue, otherwise the residue in the peptide.
-# Adding Changes column: number of residues that differ from wild-type.
 if (!is.null(wild_type_peptide)) {
-  res_full <- res_full[
-    ,
-    !grepl("^(diff_seq|changes)(\\.\\d+)?$", names(res_full)),
-    drop = FALSE
-  ]
-  wild_type_length <- nchar(wild_type_peptide)
-  res_full <- res_full[
-    !is.na(res_full$peptide) & nchar(res_full$peptide) == wild_type_length,
-    ,
-    drop = FALSE
-  ]
-  wild_type_residues <- strsplit(wild_type_peptide, "", fixed = TRUE)[[1]]
-  res_full$diff_seq <- vapply(
-    strsplit(res_full$peptide, "", fixed = TRUE),
-    function(peptide_residues) {
-      paste(
-        ifelse(peptide_residues == wild_type_residues, "-", peptide_residues),
-        collapse = ""
-      )
-    },
-    character(1)
-  )
-  res_full <- res_full[
-    c(
-      names(res_full)[1:2],
-      "diff_seq",
-      setdiff(names(res_full), c(names(res_full)[1:2], "diff_seq"))
-    )
-  ]
-  res_full$changes <- nchar(gsub("-", "", res_full$diff_seq, fixed = TRUE))
-  res_full <- res_full[
-    c(
-      names(res_full)[1:3],
-      "changes",
-      setdiff(names(res_full), c(names(res_full)[1:3], "changes"))
-    )
-  ]
+  res_full <- res_full %>%
+    select(-matches("^(diff_seq|changes)(\\.\\d+)?$"))
+  wild_type_residues <- str_split(wild_type_peptide, "") %>% first()
+  res_full <- res_full %>%
+    filter(!is.na(peptide), str_length(peptide) == str_length(wild_type_peptide)) %>%
+    mutate(
+      diff_seq = map_chr(peptide, function(sequence) {
+        residues <- str_split(sequence, "") %>% first()
+        str_c(if_else(residues == wild_type_residues, "-", residues), collapse = "")
+      }),
+      changes = str_count(diff_seq, "[^-]")
+    ) %>%
+    relocate(diff_seq, .after = peptide) %>%
+    relocate(changes, .after = diff_seq)
 }
 
 
@@ -453,12 +446,9 @@ if (!is.null(wild_type_peptide)) {
       )
     )
 
-  write.table(
+  writexl::write_xlsx(
     res_full,
-    file = file.path(output_dir, "deseq2_res_full.csv"),
-    sep = ",",
-    quote = FALSE,
-    row.names = FALSE
+    path = file.path(output_dir, "deseq2_res_full.xlsx")
   )
   cat("Wrote combined DESeq2 results to", output_dir, "\n")
 
@@ -468,50 +458,65 @@ if (!is.null(wild_type_peptide)) {
 aa_list <- c("H","K","R","D","E","N","Q","S","T","A",
              "I","L","V","M","F","W","Y","G","C","P","μ")
 
-mtx <- res_full %>%
-  filter(changes <= 3, !is.na(Activity)) %>%
-  mutate(residues = str_split(diff_seq, "")) %>%   # diff_seq, not peptide
-  unnest_wider(residues, names_sep = "_") %>%
-  pivot_longer(
-  starts_with("residues_"),
-  names_to = "position", names_prefix = "residues_",
-  names_transform = list(position = as.numeric),
-  values_to = "AA",
-  values_drop_na = TRUE
-  ) %>%
-  filter(AA %in% aa_list) %>%   # also removes "" or any other stray symbol
-  group_by(position, AA) %>%
-  summarise(Activity = sum(Activity), .groups = "drop") %>%
-  complete(position, AA = aa_list)
+change_cutoffs <- res_full %>%
+  filter(between(changes, 1, 4)) %>%
+  distinct(changes) %>%
+  arrange(changes) %>%
+  pull(changes)
 
-# μ row = mean over the 20 amino acids per position
-mu <- mtx %>%
-  filter(AA != "μ") %>%
-  group_by(position) %>%
-  summarise(Activity = mean(Activity, na.rm = TRUE), .groups = "drop") %>%
-  mutate(AA = "μ")
+if (length(change_cutoffs) == 0) {
+  cat("No heatmaps generated: no peptides have 1 to 4 changes\n")
+} else {
+  walk(change_cutoffs, function(change_cutoff) {
+    heatmap_data <- res_full %>%
+      filter(changes <= change_cutoff, !is.na(Activity)) %>%
+      transmute(Activity, AA = str_split(diff_seq, "")) %>%
+      unnest_longer(AA, indices_to = "position") %>%
+      filter(AA %in% aa_list) %>%
+      group_by(position, AA) %>%
+      summarise(Activity = sum(Activity), .groups = "drop") %>%
+      complete(position, AA = aa_list)
 
-mtx <- mtx %>% filter(AA != "μ") %>% bind_rows(mu) %>%
-  mutate(AA = factor(AA, levels = aa_list))
+    mu <- heatmap_data %>%
+      filter(AA != "μ") %>%
+      group_by(position) %>%
+      summarise(Activity = mean(Activity, na.rm = TRUE), .groups = "drop") %>%
+      mutate(AA = "μ")
 
-heatmap <- ggplot(mtx, aes(AA, position, fill = Activity)) +   # AA on x, position on y, like mtx.T
-  geom_tile(color = "white", linewidth = 0.5) +
-  scale_fill_gradient2(low = "#aa0d1f", mid = "#F7F7F7", high = "#2166AC",
-                       midpoint = 0, na.value = "#7c7b7b") +
-  scale_y_reverse(
-    breaks = seq_along(strsplit(wild_type_peptide, "", fixed = TRUE)[[1]]),
-    labels = strsplit(wild_type_peptide, "", fixed = TRUE)[[1]],
-    expand = c(0, 0)
-  ) +
-  scale_x_discrete(expand = expansion(add = 0.5)) +
-  labs(title = "Changes ≤ 3", x = NULL, y = NULL) +
-  theme_classic()
+    heatmap_data <- heatmap_data %>%
+      filter(AA != "μ") %>%
+      bind_rows(mu) %>%
+      mutate(AA = factor(AA, levels = aa_list))
 
-ggsave(
-  filename = file.path(output_dir, "heatmap_combined.jpeg"),
-  plot = heatmap,
-  height = 5,
-  width = 8,
-  dpi = 600
-)
+    heatmap <- ggplot(heatmap_data, aes(AA, position, fill = Activity)) +
+      geom_tile(color = "white", linewidth = 0.5) +
+      scale_fill_gradient2(
+        low = "#aa0d1f",
+        mid = "#F7F7F7",
+        high = "#2166AC",
+        midpoint = 0,
+        na.value = "#7c7b7b"
+      ) +
+      scale_y_reverse(
+        breaks = seq_len(str_length(wild_type_peptide)),
+        labels = str_split(wild_type_peptide, "") %>% first(),
+        expand = c(0, 0)
+      ) +
+      scale_x_discrete(expand = expansion(add = 0.5)) +
+      labs(title = paste("Changes ≤", change_cutoff), x = NULL, y = NULL) +
+      theme_classic()
+
+    ggsave(
+      filename = file.path(
+        output_dir,
+        paste0("heatmap_changes_le_", change_cutoff, ".jpeg")
+      ),
+      plot = heatmap,
+      height = 5,
+      width = 8,
+      dpi = 600
+    )
+    cat("Wrote heatmap for up to", change_cutoff, "changes to", output_dir, "\n")
+  })
+}
 }
