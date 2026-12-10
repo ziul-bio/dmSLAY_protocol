@@ -16,8 +16,9 @@ if (any(args %in% c("--help", "-h"))) {
     "      Treatment group(s) to compare against the reference. Defaults to all\n",
     "      non-reference groups; entries may be comma- or semicolon-separated.\n",
     "  --output-dir, --output DIR\n",
-    "      Output directory for per-comparison results, plots, and the combined\n",
-    "      deseq2_res_full.csv file. Defaults to dirname(dirname(FILE))/deseq2.\n",
+    "      Output directory for per-comparison results, plots, and (when a wild-type\n",
+    "      peptide is provided) the combined deseq2_res_full.csv file.\n",
+    "      Defaults to dirname(dirname(FILE))/deseq2.\n",
     "  --alpha NUMBER\n",
     "      Adjusted p-value significance threshold, between 0 and 1 (default: 0.05).\n",
     "  --lfc-threshold NUMBER\n",
@@ -25,8 +26,11 @@ if (any(args %in% c("--help", "-h"))) {
     "      (default: 0.5).\n",
     "  --wild-type-peptide, --wt SEQUENCE\n",
     "      Include comparison columns in the combined results only when this peptide's\n",
-    "      log2 fold-change is at most the negative of --lfc-threshold; without it, no comparisons\n",
-    "      are merged into the combined results.\n",
+    "      log2 fold-change is at most the negative of --lfc-threshold; the combined\n",
+    "      results also include diff_seq and changes for equal-length peptides.\n",
+    "      Merged comparisons get Active/Inactive status and scores (-1 active,\n",
+    "      1 inactive), plus Final_Score, using --alpha and --lfc-threshold.\n",
+    "      Without it, no comparisons are merged and no combined results file is written.\n",
     "  --minimum-count INTEGER\n",
     "      Minimum count in the reference group required to retain a peptide (default: 30).\n",
     "  -h, --help\n",
@@ -47,7 +51,7 @@ cat(
 
 suppressPackageStartupMessages({
   library(DESeq2)
-  library(ggplot2)
+  library(tidyverse)
 })
 
 get_arg <- function(name, aliases = character(), default = NULL) {
@@ -233,7 +237,6 @@ dds$group <- droplevels(relevel(dds$group, ref = reference))
 dds <- DESeq(dds)
 
 
-
 # By default, analyze every non-reference group; otherwise parse the requested groups.
 if (is.null(treatment) || !nzchar(treatment)) {
   treatments <- setdiff(levels(coldata$group), reference)
@@ -248,6 +251,9 @@ res_full <- count_matrix[, c("ID", setdiff(names(count_matrix), "ID"))]
 res_full <- res_full[res_full$ID %in% rownames(counts(dds)), , drop = FALSE]
 
 
+#################################################################################
+#                  Deseq2 results extraction and plotting
+#################################################################################
 # Loop through each treatment group and perform DESeq2 analysis against the reference group.
 for (treatment_group in treatments) {
   if (!treatment_group %in% levels(coldata$group)) {
@@ -276,6 +282,8 @@ for (treatment_group in treatments) {
   safe_comparison <- gsub("[^A-Za-z0-9._-]", "_", comparison)
   result_table <- as.data.frame(result)
   result_table$ID <- rownames(result_table)
+
+  # Selecting which comparisons to include in the combined results based on the wild-type peptide's log2 fold-change.
   include_in_full <- FALSE
   if (is.null(wild_type_id)) {
     cat(
@@ -313,6 +321,7 @@ for (treatment_group in treatments) {
     }
   }
 
+  #################### Merge comparison groups and save results as individual tables ####################
   result_table <- merge(
     count_matrix,
     result_table,
@@ -320,8 +329,7 @@ for (treatment_group in treatments) {
     all.x = FALSE,
     sort = FALSE
   )
-  #################### Save Results ####################
-  # Save the result table to a TSV file in the output directory, with a filename that includes the treatment and reference group names.
+  # Save the result table to a csv file in the output directory, with a filename that includes the treatment and reference group names.
   write.table(
     result_table,
     file = file.path(output_dir, paste0("deseq2_", safe_comparison, ".csv")),
@@ -330,7 +338,7 @@ for (treatment_group in treatments) {
     row.names = FALSE
   )
 
-  #################### Plot Results ####################
+  #################### Plot Results - Volcano Plot ####################
   up <- sum(result_table$DE == "Upregulated")
   down <- sum(result_table$DE == "Downregulated")
 
@@ -381,11 +389,76 @@ for (treatment_group in treatments) {
   cat("Wrote", safe_comparison, "results to", output_dir, "\n")
 }
 
-write.table(
-  res_full,
-  file = file.path(output_dir, "deseq2_res_full.csv"),
-  sep = ",",
-  quote = FALSE,
-  row.names = FALSE
-)
-cat("Wrote combined DESeq2 results to", output_dir, "\n")
+
+##########################################################################
+#      Post DeSeq2 analysis: combine results and generate heatmap
+##########################################################################
+# Final results table: filter to wild-type length and add diff_seq and changes columns.
+
+
+# Adding Diff in sequence compared to wild-type: "-" for same residue, otherwise the residue in the peptide.
+# Adding Changes column: number of residues that differ from wild-type.
+if (!is.null(wild_type_peptide)) {
+  res_full <- res_full[
+    ,
+    !grepl("^(diff_seq|changes)(\\.\\d+)?$", names(res_full)),
+    drop = FALSE
+  ]
+  wild_type_length <- nchar(wild_type_peptide)
+  res_full <- res_full[
+    !is.na(res_full$peptide) & nchar(res_full$peptide) == wild_type_length,
+    ,
+    drop = FALSE
+  ]
+  wild_type_residues <- strsplit(wild_type_peptide, "", fixed = TRUE)[[1]]
+  res_full$diff_seq <- vapply(
+    strsplit(res_full$peptide, "", fixed = TRUE),
+    function(peptide_residues) {
+      paste(
+        ifelse(peptide_residues == wild_type_residues, "-", peptide_residues),
+        collapse = ""
+      )
+    },
+    character(1)
+  )
+  res_full <- res_full[
+    c(
+      names(res_full)[1:2],
+      "diff_seq",
+      setdiff(names(res_full), c(names(res_full)[1:2], "diff_seq"))
+    )
+  ]
+  res_full$changes <- nchar(gsub("-", "", res_full$diff_seq, fixed = TRUE))
+  res_full <- res_full[
+    c(
+      names(res_full)[1:3],
+      "changes",
+      setdiff(names(res_full), c(names(res_full)[1:3], "changes"))
+    )
+  ]
+}
+
+
+# Adding Activity column and saving the combined table only when a wild-type peptide is provided.
+if (!is.null(wild_type_peptide)) {
+  res_full <- res_full %>%
+    mutate(
+      Activity = rowSums(
+        across(starts_with("DE_"), ~ case_when(
+          .x == "Upregulated" ~ 1,
+          .x == "Downregulated" ~ -1,
+          TRUE ~ 0
+        )),
+        na.rm = TRUE
+      )
+    )
+
+  write.table(
+    res_full,
+    file = file.path(output_dir, "deseq2_res_full.csv"),
+    sep = ",",
+    quote = FALSE,
+    row.names = FALSE
+  )
+  cat("Wrote combined DESeq2 results to", output_dir, "\n")
+}
