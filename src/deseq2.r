@@ -461,4 +461,57 @@ if (!is.null(wild_type_peptide)) {
     row.names = FALSE
   )
   cat("Wrote combined DESeq2 results to", output_dir, "\n")
+
+
+
+#################### Plot Results - heatmap Plot ####################
+aa_list <- c("H","K","R","D","E","N","Q","S","T","A",
+             "I","L","V","M","F","W","Y","G","C","P","μ")
+
+mtx <- res_full %>%
+  filter(changes <= 3, !is.na(Activity)) %>%
+  mutate(residues = str_split(diff_seq, "")) %>%   # diff_seq, not peptide
+  unnest_wider(residues, names_sep = "_") %>%
+  pivot_longer(
+  starts_with("residues_"),
+  names_to = "position", names_prefix = "residues_",
+  names_transform = list(position = as.numeric),
+  values_to = "AA",
+  values_drop_na = TRUE
+  ) %>%
+  filter(AA %in% aa_list) %>%   # also removes "" or any other stray symbol
+  group_by(position, AA) %>%
+  summarise(Activity = sum(Activity), .groups = "drop") %>%
+  complete(position, AA = aa_list)
+
+# μ row = mean over the 20 amino acids per position
+mu <- mtx %>%
+  filter(AA != "μ") %>%
+  group_by(position) %>%
+  summarise(Activity = mean(Activity, na.rm = TRUE), .groups = "drop") %>%
+  mutate(AA = "μ")
+
+mtx <- mtx %>% filter(AA != "μ") %>% bind_rows(mu) %>%
+  mutate(AA = factor(AA, levels = aa_list))
+
+heatmap <- ggplot(mtx, aes(AA, position, fill = Activity)) +   # AA on x, position on y, like mtx.T
+  geom_tile(color = "white", linewidth = 0.5) +
+  scale_fill_gradient2(low = "#aa0d1f", mid = "#F7F7F7", high = "#2166AC",
+                       midpoint = 0, na.value = "#7c7b7b") +
+  scale_y_reverse(
+    breaks = seq_along(strsplit(wild_type_peptide, "", fixed = TRUE)[[1]]),
+    labels = strsplit(wild_type_peptide, "", fixed = TRUE)[[1]],
+    expand = c(0, 0)
+  ) +
+  scale_x_discrete(expand = expansion(add = 0.5)) +
+  labs(title = "Changes ≤ 3", x = NULL, y = NULL) +
+  theme_classic()
+
+ggsave(
+  filename = file.path(output_dir, "heatmap_combined.jpeg"),
+  plot = heatmap,
+  height = 5,
+  width = 8,
+  dpi = 600
+)
 }
