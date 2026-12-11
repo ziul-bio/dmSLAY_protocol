@@ -12,7 +12,7 @@ fastp = "1.3.*"
 r-base = ">=4.3"
 r-tidyverse = "*"
 bioconductor-deseq2 = ">=1.42"
-xlsxwriter = ">=3.2.9,<4"
+r-writexl = ">=2.0.1,<3"
 
 [tasks]
 analyze = "bash src/run_analysis.sh"

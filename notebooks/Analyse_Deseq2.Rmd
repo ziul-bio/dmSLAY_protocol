@@ -21,11 +21,11 @@ Likelihood Ratio Test.
 ```{r message=FALSE, include=FALSE}
 library(DESeq2)
 library(ggplot2)
-library(ggrepel)
+#library(ggrepel)
 library(tidyverse)
-library(pheatmap)
+#library(pheatmap)
 library(RColorBrewer)
-library(openxlsx)
+#library(openxlsx)
 
 #set current directory as working directory
 setwd(getwd())
@@ -176,6 +176,8 @@ for (i in seq_len(nrow(groups))) {
 ```
 
 
+
+
 ```{r}
 # Identify available dataframes
 available_groups <- groups[, "treatment"]
@@ -267,6 +269,69 @@ volcano <- ggplot(
   
 volcano
 ```
+
+
+
+####################### Heat map ################################
+```{r}
+res_full <- read_csv('../results/PG1/deseq2/deseq2_res_full.csv')
+res_full
+```
+
+
+
+
+```{r}
+seq <- "RGGRLCYCRRRFCVCVGR"
+
+aa_list <- c("H","K","R","D","E","N","Q","S","T","A",
+             "I","L","V","M","F","W","Y","G","C","P","μ")
+
+mtx <- res_full %>%
+  #filter(changes <= 3, !is.na(Activity)) %>%
+  mutate(residues = str_split(diff_seq, "")) %>%   # diff_seq, not peptide
+  unnest_wider(residues, names_sep = "_") %>%
+  pivot_longer(
+  starts_with("residues_"),
+  names_to = "position", names_prefix = "residues_",
+  names_transform = list(position = as.numeric),
+  values_to = "AA",
+  values_drop_na = TRUE
+  ) %>%
+  filter(AA %in% aa_list) %>%   # also removes "" or any other stray symbol
+  group_by(position, AA) %>%
+  summarise(Activity = sum(Activity), .groups = "drop") %>%
+  complete(position, AA = aa_list)
+
+# μ row = mean over the 20 amino acids per position
+mu <- mtx %>%
+  filter(AA != "μ") %>%
+  group_by(position) %>%
+  summarise(Activity = mean(Activity, na.rm = TRUE), .groups = "drop") %>%
+  mutate(AA = "μ")
+
+mtx <- mtx %>% filter(AA != "μ") %>% bind_rows(mu) %>%
+  mutate(AA = factor(AA, levels = aa_list))
+
+mtx
+```
+
+
+```{r}
+ggplot(mtx, aes(AA, position, fill = Activity)) +   # AA on x, position on y, like mtx.T
+  geom_tile(color = "white", linewidth = 0.5) +
+  scale_fill_gradient2(low = "#B2182B", mid = "#F7F7F7", high = "#2166AC",
+                       midpoint = 0, na.value = "#3F3F3F") +
+  scale_y_reverse(breaks = seq_along(strsplit(seq, "")[[1]]),
+                  labels = strsplit(seq, "")[[1]],
+                  expand = c(0, 0)
+                  ) +
+  scale_x_discrete(expand = expansion(add = 0.5)) +
+  labs(title = "Changes ≤ 3", x = NULL, y = NULL) +
+  theme_classic()
+```
+
+
 
 
 

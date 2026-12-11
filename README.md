@@ -179,9 +179,10 @@ pixi run count -i results/example/FASTA_trimmed
 
 pixi run deseq2 \
   --count-file results/example/counts/peptide_read_counts.txt \
-  --coldata-file data/examplecoldata.tsv \
+  --coldata-file data/example/coldata.tsv \
   --reference Control \
   --treatment Treated
+  --wt RGGRLCYCRRRFCVCVGR
 ```
 
 ## Troubleshooting installation

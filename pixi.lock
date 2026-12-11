@@ -164,6 +164,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-uuid-1.2_2-r45h54b55ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-vctrs-0.7.3-r45hfa9885e_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-vroom-1.7.1-r45hfa9885e_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/r-writexl-2.0.1-r45hbd9402d_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-xfun-0.61-r45hddc5280_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-xml2-1.6.0-r45h30a07c6_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-yaml-2.3.12-r45hddc5280_1.conda
@@ -259,7 +260,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/r-withr-3.0.3-r45hacb3a79_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.28-h4ee821c_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/noarch/xlsxwriter-3.2.9-pyhd8ed1ab_0.conda
       osx-arm64:
       - conda: https://conda.anaconda.org/bioconda/noarch/bioconductor-biocgenerics-0.56.0-r45hdfd78af_2.conda
       - conda: https://conda.anaconda.org/bioconda/noarch/bioconductor-matrixgenerics-1.22.0-r45hdfd78af_1.conda
@@ -357,7 +357,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/r-withr-3.0.3-r45hacb3a79_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/sdkroot_env_osx-arm64-26.0-ha3f98da_7.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/noarch/xlsxwriter-3.2.9-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/_openmp_mutex-4.5-8_kmp_llvm.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/biopython-1.86-py313h0997733_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/bwidget-1.10.1-h820172f_3.conda
@@ -501,6 +500,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-uuid-1.2_2-r45hbe92478_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-vctrs-0.7.3-r45h9ae4530_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-vroom-1.7.1-r45h9ae4530_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-writexl-2.0.1-r45h27ffff0_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-xfun-0.61-r45h46c9dfe_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-xml2-1.6.0-r45h374e808_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-yaml-2.3.12-r45h46c9dfe_1.conda
@@ -1798,6 +1798,7 @@ packages:
   - libzlib >=1.3.2,<2.0a0
   - libev >=4.33,<4.34.0a0
   license: MIT
+  license_family: MIT
   run_exports:
     weak:
     - libnghttp2 >=1.71.0,<2.0a0
@@ -3083,6 +3084,19 @@ packages:
   run_exports: {}
   size: 936388
   timestamp: 1796817160499
+- conda: https://conda.anaconda.org/conda-forge/linux-64/r-writexl-2.0.1-r45hbd9402d_0.conda
+  sha256: 92783ac4f84c379085f6627995bd4971d5990b32024f226e89414673e3c08a3d
+  md5: 83063f31a69cc304c2dc9ab1d1de3aa5
+  depends:
+  - __glibc >=2.17,<3.0.a0
+  - libgcc >=15
+  - libzlib >=1.3.2,<2.0a0
+  - r-base >=4.5,<4.6.0a0
+  license: BSD-2-Clause
+  license_family: BSD
+  run_exports: {}
+  size: 755286
+  timestamp: 1788435667252
 - conda: https://conda.anaconda.org/conda-forge/linux-64/r-xfun-0.61-r45hddc5280_2.conda
   sha256: 3eba24634755dd21fd27fd48d4aaf9c0d1daf51d371706b41dbf2d98f35b436e
   md5: 49f7d2ab6615b110d04a5adc6063f548
@@ -4415,16 +4429,6 @@ packages:
   run_exports: {}
   size: 119208
   timestamp: 1792758382821
-- conda: https://conda.anaconda.org/conda-forge/noarch/xlsxwriter-3.2.9-pyhd8ed1ab_0.conda
-  sha256: 6ed46549d156bc109803f43fd0c336bc4604aabdeee3de2a6e8ce3eff25b1a60
-  md5: fa127b9f29f64174437524d0d61432f4
-  depends:
-  - python >=3.10
-  license: BSD-2-Clause
-  license_family: BSD
-  run_exports: {}
-  size: 133826
-  timestamp: 1760304475989
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/_openmp_mutex-4.5-8_kmp_llvm.conda
   build_number: 8
   sha256: c7c98ce74f6a7ff25aaa4706d06fa41d63a333add4d697b73aa4d8d2d7ad7651
@@ -5306,6 +5310,7 @@ packages:
   - c-ares >=1.34.9,<2.0a0
   - openssl >=3.5.10,<4.0a0
   license: MIT
+  license_family: MIT
   run_exports:
     weak:
     - libnghttp2 >=1.71.0,<2.0a0
@@ -5391,6 +5396,7 @@ packages:
   - __osx >=11.0
   - openssl >=3.5.10,<4.0a0
   license: MIT
+  license_family: MIT
   run_exports: {}
   size: 37231
   timestamp: 1796771210805
@@ -6502,6 +6508,18 @@ packages:
   run_exports: {}
   size: 830987
   timestamp: 1796817085900
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-writexl-2.0.1-r45h27ffff0_0.conda
+  sha256: 191ed9ba823a3445c132698d078d9815be7874e7f96f8024e6a1db8c68c431fe
+  md5: fb706520d14d996d6da166509af57232
+  depends:
+  - __osx >=11.0
+  - libzlib >=1.3.2,<2.0a0
+  - r-base >=4.5,<4.6.0a0
+  license: BSD-2-Clause
+  license_family: BSD
+  run_exports: {}
+  size: 724084
+  timestamp: 1788436006695
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/r-xfun-0.61-r45h46c9dfe_2.conda
   sha256: ed0942a9275a8ff5f0339e818ececc1d136ae6683a2d34b7b8e50ddbbb652443
   md5: 8baad067647125f6f1a310f52829decc
@@ -6561,6 +6579,7 @@ packages:
   - libsigtool 0.1.3 hb3d1bb1_2
   - openssl >=3.5.10,<4.0a0
   license: MIT
+  license_family: MIT
   run_exports: {}
   size: 112895
   timestamp: 1796771217106
