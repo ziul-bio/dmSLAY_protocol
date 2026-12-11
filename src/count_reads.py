@@ -43,9 +43,9 @@ output_dir = (
 output_dir.mkdir(parents=True, exist_ok=True)
 
 print('')
-print("#####################################################")
+print("*****************************************************")
 print("                    Counting Reads                   ")
-print("#####################################################")
+print("*****************************************************")
 
 # Count nucleotide sequences and aggregate synonymous sequences by peptide.
 sample_names = []

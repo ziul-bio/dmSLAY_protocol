@@ -428,7 +428,8 @@ if (!is.null(wild_type_peptide)) {
       changes = str_count(diff_seq, "[^-]")
     ) %>%
     relocate(diff_seq, .after = peptide) %>%
-    relocate(changes, .after = diff_seq)
+    relocate(changes, .after = diff_seq) %>%
+    relocate(ID, .before = peptide)
 }
 
 
@@ -488,6 +489,8 @@ if (length(change_cutoffs) == 0) {
       bind_rows(mu) %>%
       mutate(AA = factor(AA, levels = aa_list))
 
+
+    # plotting the heatmap with ggplot2
     heatmap <- ggplot(heatmap_data, aes(AA, position, fill = Activity)) +
       geom_tile(color = "white", linewidth = 0.5) +
       scale_fill_gradient2(
@@ -503,20 +506,21 @@ if (length(change_cutoffs) == 0) {
         expand = c(0, 0)
       ) +
       scale_x_discrete(expand = expansion(add = 0.5)) +
-      labs(title = paste("Changes ≤", change_cutoff), x = NULL, y = NULL) +
+      labs(title = paste("Positional importance and flexibility charts - Changes ≤", change_cutoff), x = NULL, y = NULL) +
       theme_classic()
+      
 
     ggsave(
       filename = file.path(
         output_dir,
-        paste0("heatmap_changes_le_", change_cutoff, ".jpeg")
+        paste0("flexbility_chart_changes_le_", change_cutoff, ".jpeg")
       ),
       plot = heatmap,
       height = 5,
       width = 8,
       dpi = 600
     )
-    cat("Wrote heatmap for up to", change_cutoff, "changes to", output_dir, "\n")
+    cat("Wrote flexbility chart for up to", change_cutoff, "changes to", output_dir, "\n")
   })
 }
 }
