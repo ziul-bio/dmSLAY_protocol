@@ -26,6 +26,14 @@ pixi run analyze --help
 Pixi installs the tools and R/Python packages declared in `pixi.toml`. The committed
 `pixi.lock` records the resolved versions for reproducible environments.
 
+### Operating system support
+
+This workflow is designed for Unix-like systems (Linux and macOS) and is not
+supported when run natively on Windows. It depends on Bash scripts and
+bioinformatics tools available for the supported Pixi platforms. On Windows,
+install [WSL2](https://learn.microsoft.com/windows/wsl/install), set up a Linux
+distribution, and run the workflow from its terminal.
+
 ## 3. Prepare paired-read inputs
 
 Place all FASTQ files in the following directory structure:
