@@ -115,7 +115,6 @@ pixi run analyze --input-dir data/example/FASTQ/ \
   --coldata-file data/example/coldata.tsv \
   --wt RGGRLCYCRRRFCVCVGR \
   --deseq2-reference Control \
-  --deseq2-treatment Treated \
   --threads 4
 ```
 
@@ -123,6 +122,11 @@ pixi run analyze --input-dir data/example/FASTQ/ \
 `--coldata-file` are required. The script reports any missing arguments before
 starting the pipeline. `--wt` is optional; without it, DESeq2 still writes
 per-comparison results but does not produce the combined wild-type-based results.
+When `--deseq2-treatment` is omitted, DESeq2 compares every non-reference group
+against `--deseq2-reference`; this lets all comparisons be considered for the
+combined results. Each comparison is added to the combined file only if the
+wild-type peptide's log2 fold-change is at most the negative of the configured
+`--lfc-threshold`. Specify `--deseq2-treatment` only to limit the comparisons.
 
 The workflow reads input data from the directory provided with `--input-dir`. By
 default, all generated files are written under `results/` using the name of the
@@ -155,6 +159,8 @@ The main workflow options are:
 | `--report-dir DIR` | fastp HTML/JSON reports | `results/<parent-name>/fastp_reports/` |
 | `--deseq2-output-dir DIR` | DESeq2 output directory | `results/<parent-name>/deseq2/` |
 | `--coldata-file FILE` | Sample and group metadata | Required |
+| `--deseq2-reference GROUP` | Reference group for DESeq2 comparisons | First group in metadata |
+| `--deseq2-treatment GROUP[,GROUP...]` | Limit comparisons to these treatment groups | All non-reference groups |
 | `--wt SEQUENCE` | Wild-type peptide sequence used in DESeq2 combined results | Optional |
 | `--threads N` | Worker threads for amplicon extraction | `32` |
 | `--minimum-count N` | Minimum total reads per peptide | `10` |

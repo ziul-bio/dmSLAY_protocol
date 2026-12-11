@@ -43,8 +43,9 @@ Options:
   -t, --threads N                  Worker threads
   -m, --minimum-count N            Minimum peptide read count
   --minimum-peptide-length N       Minimum peptide length (default: 1)
-  --deseq2-reference GROUP         DESeq2 reference group
+  --deseq2-reference GROUP         DESeq2 reference group (default: first group)
   --deseq2-treatment GROUP         DESeq2 treatment group(s), comma-separated
+                                   (default: all non-reference groups)
   --deseq2-output-dir DIR          DESeq2 output directory
   --deseq2-minimum-count N         Minimum peptide count for DESeq2 (default: 30)
   --wt, --wild-type-peptide SEQ    Wild-type peptide for combined DESeq2 results
