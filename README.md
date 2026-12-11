@@ -113,6 +113,7 @@ pixi run analyze --input-dir data/example/FASTQ/ \
   --five-prime-sequence GGAGGAACC \
   --three-prime-sequence GTCGACCTG \
   --coldata-file data/example/coldata.tsv \
+  --wt RGGRLCYCRRRFCVCVGR \
   --deseq2-reference Control \
   --deseq2-treatment Treated \
   --threads 4
@@ -120,7 +121,8 @@ pixi run analyze --input-dir data/example/FASTQ/ \
 
 `--input-dir`, `--five-prime-sequence`, `--three-prime-sequence`, and
 `--coldata-file` are required. The script reports any missing arguments before
-starting the pipeline.
+starting the pipeline. `--wt` is optional; without it, DESeq2 still writes
+per-comparison results but does not produce the combined wild-type-based results.
 
 The workflow reads input data from the directory provided with `--input-dir`. By
 default, all generated files are written under `results/` using the name of the
@@ -153,6 +155,7 @@ The main workflow options are:
 | `--report-dir DIR` | fastp HTML/JSON reports | `results/<parent-name>/fastp_reports/` |
 | `--deseq2-output-dir DIR` | DESeq2 output directory | `results/<parent-name>/deseq2/` |
 | `--coldata-file FILE` | Sample and group metadata | Required |
+| `--wt SEQUENCE` | Wild-type peptide sequence used in DESeq2 combined results | Optional |
 | `--threads N` | Worker threads for amplicon extraction | `32` |
 | `--minimum-count N` | Minimum total reads per peptide | `10` |
 | `--minimum-peptide-length N` | Minimum translated peptide length | `1` |
@@ -181,7 +184,7 @@ pixi run deseq2 \
   --count-file results/example/counts/peptide_read_counts.txt \
   --coldata-file data/example/coldata.tsv \
   --reference Control \
-  --treatment Treated
+  --treatment Treated \
   --wt RGGRLCYCRRRFCVCVGR
 ```
 

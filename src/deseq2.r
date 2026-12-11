@@ -17,7 +17,7 @@ if (any(args %in% c("--help", "-h"))) {
     "      non-reference groups; entries may be comma- or semicolon-separated.\n",
     "  --output-dir, --output DIR\n",
     "      Output directory for per-comparison results, plots, and (when a wild-type\n",
-    "      peptide is provided) the combined deseq2_res_full.xlsx file.\n",
+    "      peptide is provided) the combined deseq2_res_full.csv file.\n",
     "      Defaults to dirname(dirname(FILE))/deseq2.\n",
     "  --alpha NUMBER\n",
     "      Adjusted p-value significance threshold, between 0 and 1 (default: 0.05).\n",
@@ -446,9 +446,9 @@ if (!is.null(wild_type_peptide)) {
       )
     )
 
-  writexl::write_xlsx(
+  write_csv(
     res_full,
-    path = file.path(output_dir, "deseq2_res_full.xlsx")
+    file.path(output_dir, "deseq2_res_full.csv")
   )
   cat("Wrote combined DESeq2 results to", output_dir, "\n")
 

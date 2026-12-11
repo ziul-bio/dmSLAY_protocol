@@ -16,6 +16,7 @@ THREADS=32
 MINIMUM_COUNT=10
 MINIMUM_PEPTIDE_LENGTH=1
 COLDATA_FILE=""
+WILD_TYPE_PEPTIDE=""
 DESEQ2_REFERENCE=""
 DESEQ2_TREATMENT=""
 DESEQ2_OUTPUT_DIR=""
@@ -46,6 +47,7 @@ Options:
   --deseq2-treatment GROUP         DESeq2 treatment group(s), comma-separated
   --deseq2-output-dir DIR          DESeq2 output directory
   --deseq2-minimum-count N         Minimum peptide count for DESeq2 (default: 30)
+  --wt, --wild-type-peptide SEQ    Wild-type peptide for combined DESeq2 results
   -h, --help                       Display this help
 EOF
 }
@@ -65,6 +67,7 @@ while [[ $# -gt 0 ]]; do
         -m|--minimum-count) MINIMUM_COUNT="$2"; shift 2 ;;
         --minimum-peptide-length) MINIMUM_PEPTIDE_LENGTH="$2"; shift 2 ;;
         --coldata-file|--coldata) COLDATA_FILE="$2"; shift 2 ;;
+        --wt|--wild-type-peptide) WILD_TYPE_PEPTIDE="$2"; shift 2 ;;
         --deseq2-reference|--reference) DESEQ2_REFERENCE="$2"; shift 2 ;;
         --deseq2-treatment|--treatment) DESEQ2_TREATMENT="$2"; shift 2 ;;
         --deseq2-output-dir) DESEQ2_OUTPUT_DIR="$2"; shift 2 ;;
@@ -125,6 +128,9 @@ DESEQ2_ARGS=(
     --minimum-count "$DESEQ2_MINIMUM_COUNT"
     --coldata-file "$COLDATA_FILE"
 )
+if [[ -n "$WILD_TYPE_PEPTIDE" ]]; then
+    DESEQ2_ARGS+=(--wt "$WILD_TYPE_PEPTIDE")
+fi
 if [[ -n "$DESEQ2_REFERENCE" ]]; then
     DESEQ2_ARGS+=(--reference "$DESEQ2_REFERENCE")
 fi
