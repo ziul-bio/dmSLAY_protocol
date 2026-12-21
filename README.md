@@ -132,9 +132,11 @@ starting the pipeline. `--wt` is optional; without it, DESeq2 still writes
 per-comparison results but does not produce the combined wild-type-based results.
 When `--deseq2-treatment` is omitted, DESeq2 compares every non-reference group
 against `--deseq2-reference`; this lets all comparisons be considered for the
-combined results. Each comparison is added to the combined file only if the
-wild-type peptide's log2 fold-change is at most the negative of the configured
-`--lfc-threshold`. Specify `--deseq2-treatment` only to limit the comparisons.
+combined results. A comparison is added to the combined file and gets a volcano
+plot only when the wild-type peptide is classified as Active. Per-comparison
+result tables are written for every comparison. The Active classification is
+based on `--alpha` and `--lfc-threshold` (default: `0`); specify
+`--deseq2-treatment` only to limit the comparisons.
 
 The workflow reads input data from the directory provided with `--input-dir`. By
 default, all generated files are written under `results/` using the name of the
@@ -170,6 +172,7 @@ The main workflow options are:
 | `--deseq2-reference GROUP` | Reference group for DESeq2 comparisons | First group in metadata |
 | `--deseq2-treatment GROUP[,GROUP...]` | Limit comparisons to these treatment groups | All non-reference groups |
 | `--wt SEQUENCE` | Wild-type peptide sequence used in DESeq2 combined results | Optional |
+| `--lfc-threshold N` | Minimum absolute LFC for differential-expression calls | `0` |
 | `--threads N` | Worker threads for amplicon extraction | `32` |
 | `--minimum-count N` | Minimum total reads per peptide | `10` |
 | `--minimum-peptide-length N` | Minimum translated peptide length | `1` |

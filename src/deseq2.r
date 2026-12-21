@@ -23,11 +23,12 @@ if (any(args %in% c("--help", "-h"))) {
     "      Adjusted p-value significance threshold, between 0 and 1 (default: 0.05).\n",
     "  --lfc-threshold NUMBER\n",
     "      Minimum absolute log2 fold-change for calling differential expression\n",
-    "      (default: 0.5).\n",
+    "      (default: 0).\n",
     "  --wild-type-peptide, --wt SEQUENCE\n",
     "      Include comparison columns in the combined results only when this peptide's\n",
-    "      log2 fold-change is at most the negative of --lfc-threshold; the combined\n",
-    "      results also include diff_seq and changes for equal-length peptides.\n",
+    "      DE status is Active; combined results also include diff_seq and changes\n",
+    "      for equal-length peptides, and volcano plots are generated for included\n",
+    "      comparisons.\n",
     "      Merged comparisons get Active/Inactive status and scores (-1 active,\n",
     "      1 inactive), plus Final_Score, using --alpha and --lfc-threshold.\n",
     "      Without it, no comparisons are merged and no combined results file is written.\n",
@@ -76,7 +77,7 @@ reference <- get_arg("reference", c("ref"))
 treatment <- get_arg("treatment", c("contrast"))
 output_dir <- get_arg("output-dir", c("output"))
 alpha <- as.numeric(get_arg("alpha", default = "0.05"))
-lfc_threshold <- as.numeric(get_arg("lfc-threshold", default = "0.5"))
+lfc_threshold <- as.numeric(get_arg("lfc-threshold", default = "0"))
 wild_type_peptide <- get_arg("wild-type-peptide", c("wild-type", "wt"))
 minimum_count <- as.integer(get_arg("minimum-count", default = "30"))
 
@@ -294,20 +295,19 @@ for (treatment_group in treatments) {
   result_table <- as_tibble(result, rownames = "ID") %>%
     mutate(
       significant = !is.na(padj) & padj < alpha &
-        abs(log2FoldChange) >= lfc_threshold,
+        abs(log2FoldChange) > lfc_threshold,
       DE = case_when(
-        significant & log2FoldChange > 0 ~ "Upregulated",
-        significant & log2FoldChange <= 0 ~ "Downregulated",
-        TRUE ~ "Not significant"
+        significant & log2FoldChange < 0 ~ "Active",
+        TRUE ~ "Inactive"
       ),
       DE = factor(
         DE,
-        levels = c("Upregulated", "Downregulated", "Not significant")
+        levels = c("Active", "Inactive")
       )
     ) %>%
     select(-significant)
 
-  # Selecting which comparisons to include in the combined results based on the wild-type peptide's log2 fold-change.
+  # Include comparisons and volcano plots only when the wild-type peptide is Active.
   include_in_full <- FALSE
   if (is.null(wild_type_id)) {
     cat(
@@ -316,20 +316,21 @@ for (treatment_group in treatments) {
       sep = ""
     )
   } else {
-    wild_type_lfc <- result_table %>%
+    wild_type_status <- result_table %>%
       filter(as.character(ID) == as.character(wild_type_id)) %>%
-      pull(log2FoldChange)
-    include_in_full <- length(wild_type_lfc) == 1 &&
-      !is.na(wild_type_lfc) &&
-      wild_type_lfc <= -lfc_threshold
+      pull(DE) %>%
+      as.character()
+    include_in_full <- length(wild_type_status) == 1 &&
+      !is.na(wild_type_status) &&
+      wild_type_status == "Active"
     if (!include_in_full) {
       cat(
         "Omitting ", safe_comparison,
-        " from combined results: wild-type log2 fold-change ",
-        if (length(wild_type_lfc) == 0 || is.na(wild_type_lfc)) {
+        " from combined results and volcano plot: wild-type DE status ",
+        if (length(wild_type_status) == 0 || is.na(wild_type_status)) {
           "is unavailable"
         } else {
-          paste0(wild_type_lfc, " is greater than ", -lfc_threshold)
+          paste0("is ", wild_type_status, ", not Active")
         },
         "\n",
         sep = ""
@@ -352,56 +353,46 @@ for (treatment_group in treatments) {
   )
 
   #################### Plot Results - Volcano Plot ####################
-  expression_counts <- result_table %>%
-    summarise(
-      up = sum(DE == "Upregulated"),
-      down = sum(DE == "Downregulated")
-    )
-  up <- expression_counts$up
-  down <- expression_counts$down
-
-  x_range <- range(result_table$log2FoldChange, finite = TRUE)
-  y_range <- range(-log10(result_table$pvalue), finite = TRUE)
-  annotation_x <- x_range[1] + c(0.2, 0.8) * diff(x_range)
-  annotation_y <- y_range[1] + c(0.8, 0.75) * diff(y_range)
-
-  # create a volcano plot for the current comparison
-  volcano <- ggplot(
-    result_table,
-    aes(x = log2FoldChange, y = -log10(pvalue))
-  ) +
-    geom_point(aes(color = DE), alpha = 0.5, size = 1.5) +
-    scale_color_manual(
-      values = c(
-        "Upregulated" = "blue",
-        "Downregulated" = "red",
-        "Not significant" = "gray70"
+  if (include_in_full) {
+    expression_counts <- result_table %>%
+      summarise(
+        active = sum(DE == "Active"),
+        inactive = sum(DE == "Inactive")
       )
-    ) +
-    labs(
-      title = "DESeq2 volcano plot",
-      subtitle = paste(treatment_group, "vs", reference),
-      x = "log2 fold change",
-      y = expression(-log[10](p-value)),
-      color = "Differential expression"
-    ) +
-    annotate(
-      geom = "text", x = annotation_x, y = rep(annotation_y[1], 2),
-      label = c("Down", "Up"), size = 5
-    ) +
-    annotate(
-      geom = "text", x = annotation_x, y = rep(annotation_y[2], 2),
-      label = c(down, up), size = 5
-    ) +
-    theme_bw()
 
-  ggsave(
-    filename = file.path(output_dir, paste0("volcano_", safe_comparison, ".jpeg")),
-    plot = volcano,
-    height = 5,
-    width = 8,
-    dpi = 300
-  )
+    # create a volcano plot for the current comparison
+    volcano <- ggplot(
+      result_table,
+      aes(x = log2FoldChange, y = -log10(pvalue))
+    ) +
+      geom_point(aes(color = DE), alpha = 0.5, size = 1.5) +
+      scale_color_manual(
+        values = c(
+          "Active" = "red",
+          "Inactive" = "gray70"
+        )
+      ) +
+      labs(
+        title = "DESeq2 volcano plot",
+        subtitle = paste(
+          treatment_group, "vs", reference,
+          "| Active:", expression_counts$active,
+          "| Inactive:", expression_counts$inactive
+        ),
+        x = "log2 fold change",
+        y = expression(-log[10](p-value)),
+        color = "Status"
+      ) +
+      theme_bw()
+
+    ggsave(
+      filename = file.path(output_dir, paste0("volcano_", safe_comparison, ".jpeg")),
+      plot = volcano,
+      height = 5,
+      width = 8,
+      dpi = 600
+    )
+  }
 
   summary(result)
   cat("Wrote", safe_comparison, "results to", output_dir, "\n")
@@ -433,14 +424,14 @@ if (!is.null(wild_type_peptide)) {
 }
 
 
-# Adding Activity column and saving the combined table only when a wild-type peptide is provided.
+# Adding Score column and saving the combined table only when a wild-type peptide is provided.
 if (!is.null(wild_type_peptide)) {
   res_full <- res_full %>%
     mutate(
-      Activity = rowSums(
+      Score = rowSums(
         across(starts_with("DE_"), ~ case_when(
-          .x == "Upregulated" ~ 1,
-          .x == "Downregulated" ~ -1,
+          .x == "Active" ~ -1,
+          .x == "Inactive" ~ 1,
           TRUE ~ 0
         )),
         na.rm = TRUE
@@ -459,68 +450,62 @@ if (!is.null(wild_type_peptide)) {
 aa_list <- c("H","K","R","D","E","N","Q","S","T","A",
              "I","L","V","M","F","W","Y","G","C","P","μ")
 
-change_cutoffs <- res_full %>%
-  filter(between(changes, 1, 4)) %>%
-  distinct(changes) %>%
-  arrange(changes) %>%
-  pull(changes)
-
-if (length(change_cutoffs) == 0) {
-  cat("No heatmaps generated: no peptides have 1 to 4 changes\n")
+if (!any(res_full$changes == 1, na.rm = TRUE)) {
+  cat("No heatmaps generated: no peptides have exactly 1 change\n")
 } else {
-  walk(change_cutoffs, function(change_cutoff) {
-    heatmap_data <- res_full %>%
-      filter(changes <= change_cutoff, !is.na(Activity)) %>%
-      transmute(Activity, AA = str_split(diff_seq, "")) %>%
-      unnest_longer(AA, indices_to = "position") %>%
-      filter(AA %in% aa_list) %>%
-      group_by(position, AA) %>%
-      summarise(Activity = sum(Activity), .groups = "drop") %>%
-      complete(position, AA = aa_list)
+  heatmap_data <- res_full %>%
+    filter(changes == 1, !is.na(Score)) %>%
+    transmute(Score, AA = str_split(diff_seq, "")) %>%
+    unnest_longer(AA, indices_to = "position") %>%
+    filter(AA %in% aa_list) %>%
+    group_by(position, AA) %>%
+    summarise(Score = sum(Score), .groups = "drop") %>%
+    complete(position, AA = aa_list)
 
-    mu <- heatmap_data %>%
-      filter(AA != "μ") %>%
-      group_by(position) %>%
-      summarise(Activity = mean(Activity, na.rm = TRUE), .groups = "drop") %>%
-      mutate(AA = "μ")
+  mu <- heatmap_data %>%
+    filter(AA != "μ") %>%
+    group_by(position) %>%
+    summarise(Score = mean(Score, na.rm = TRUE), .groups = "drop") %>%
+    mutate(AA = "μ")
 
-    heatmap_data <- heatmap_data %>%
-      filter(AA != "μ") %>%
-      bind_rows(mu) %>%
-      mutate(AA = factor(AA, levels = aa_list))
+  heatmap_data <- heatmap_data %>%
+    filter(AA != "μ") %>%
+    bind_rows(mu) %>%
+    mutate(AA = factor(AA, levels = aa_list))
 
+  # plotting the heatmap with ggplot2
+  heatmap <- ggplot(heatmap_data, aes(AA, position, fill = Score)) +
+    geom_tile(color = "white", linewidth = 0.5) +
+    scale_fill_gradient2(
+      low = "#aa0d1f",
+      mid = "#7c7b7b",
+      high = "#7c7b7b",
+      midpoint = 0,
+      na.value = "#F7F7F7",
+    ) +
+    scale_y_reverse(
+      breaks = seq_len(str_length(wild_type_peptide)),
+      labels = str_split(wild_type_peptide, "") %>% first(),
+      expand = c(0, 0)
+    ) +
+    scale_x_discrete(expand = expansion(add = 0.5)) +
+    labs(
+      title = "Positional importance and flexibility charts - Changes = 1",
+      x = NULL,
+      y = NULL
+    ) +
+    theme_classic()
 
-    # plotting the heatmap with ggplot2
-    heatmap <- ggplot(heatmap_data, aes(AA, position, fill = Activity)) +
-      geom_tile(color = "white", linewidth = 0.5) +
-      scale_fill_gradient2(
-        low = "#aa0d1f",
-        mid = "#F7F7F7",
-        high = "#2166AC",
-        midpoint = 0,
-        na.value = "#7c7b7b"
-      ) +
-      scale_y_reverse(
-        breaks = seq_len(str_length(wild_type_peptide)),
-        labels = str_split(wild_type_peptide, "") %>% first(),
-        expand = c(0, 0)
-      ) +
-      scale_x_discrete(expand = expansion(add = 0.5)) +
-      labs(title = paste("Positional importance and flexibility charts - Changes ≤", change_cutoff), x = NULL, y = NULL) +
-      theme_classic()
-      
-
-    ggsave(
-      filename = file.path(
-        output_dir,
-        paste0("flexbility_chart_changes_le_", change_cutoff, ".jpeg")
-      ),
-      plot = heatmap,
-      height = 5,
-      width = 8,
-      dpi = 600
-    )
-    cat("Wrote flexbility chart for up to", change_cutoff, "changes to", output_dir, "\n")
-  })
+  ggsave(
+    filename = file.path(
+      output_dir,
+      "flexbility_chart_changes_le_1.jpeg"
+    ),
+    plot = heatmap,
+    height = 5,
+    width = 8,
+    dpi = 600
+  )
+  cat("Wrote flexbility chart to", output_dir, "\n")
 }
 }
