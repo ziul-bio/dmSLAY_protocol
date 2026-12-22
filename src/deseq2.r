@@ -81,9 +81,6 @@ lfc_threshold <- as.numeric(get_arg("lfc-threshold", default = "0"))
 wild_type_peptide <- get_arg("wild-type-peptide", c("wild-type", "wt"))
 minimum_count <- as.integer(get_arg("minimum-count", default = "30"))
 
-if ("--groups" %in% args || any(startsWith(args, "--groups="))) {
-  stop("--groups is no longer supported; provide sample groups in --coldata-file")
-}
 if (is.null(count_file) || !nzchar(count_file)) {
   stop("Missing required --count-file")
 }
