@@ -17,7 +17,7 @@ parser.add_argument(
     help='The directory to write the results to (default: results/<parent-name>/counts)',
 )
 parser.add_argument('--minimum-count', '-m', type=int, default=10,
-                    help='Minimum total read count to include a peptide (default: 10)')
+                    help='Minimum total reads across all samples to include a peptide (default: 10)')
 parser.add_argument(
     '--minimum-peptide-length',
     type=int,

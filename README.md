@@ -103,8 +103,12 @@ S6	Treated
 Every count-table sample must occur exactly once in the metadata. If no reference
 group is specified, the first group is used. If no treatment is specified, each
 non-reference group is compared against the reference. Set `--deseq2-output-dir`
-to change the output location. The default minimum row sum count for DESeq2 is set to 30, 
-but can be mofified using `--minimum-count`.
+to change the output location. DESeq2 filters peptides using the sum of reads in
+the reference-group samples; this threshold defaults to 30. In the full workflow,
+set it with `--deseq2-minimum-count`. This is independent of `--minimum-count`,
+which filters peptides by total reads across all samples before the count table
+is written (default: 10). The two thresholds can be set to different values.
+When running DESeq2 directly, use its `--minimum-count` option instead.
 
 To see a full list of arguments available for Deseq2, run:
 ```bash
@@ -123,6 +127,8 @@ pixi run analyze --input-dir data/example/FASTQ/ \
   --coldata-file data/example/coldata.tsv \
   --wt RGGRLCYCRRRFCVCVGR \
   --deseq2-reference Control \
+  --minimum-count 10 \
+  --deseq2-minimum-count 30 \
   --threads 4
 ```
 
@@ -174,7 +180,8 @@ The main workflow options are:
 | `--wt SEQUENCE` | Wild-type peptide sequence used in DESeq2 combined results | Optional |
 | `--lfc-threshold N` | Minimum absolute LFC for differential-expression calls | `0` |
 | `--threads N` | Worker threads for amplicon extraction | `32` |
-| `--minimum-count N` | Minimum total reads per peptide | `10` |
+| `--minimum-count N` | Minimum total reads per peptide across all samples before writing the count table | `10` |
+| `--deseq2-minimum-count N` | Minimum summed reads in reference-group samples for DESeq2 | `30` |
 | `--minimum-peptide-length N` | Minimum translated peptide length | `1` |
 | `--five-prime-sequence SEQ` | 5-prime flank | Required |
 | `--three-prime-sequence SEQ` | 3-prime flank | Required |
