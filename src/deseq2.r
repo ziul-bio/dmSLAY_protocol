@@ -33,7 +33,7 @@ if (any(args %in% c("--help", "-h"))) {
     "      1 inactive), plus Final_Score, using --alpha and --lfc-threshold.\n",
     "      Without it, no comparisons are merged and no combined results file is written.\n",
     "  --minimum-count INTEGER\n",
-    "      Minimum count in the reference group required to retain a peptide (default: 30).\n",
+    "      Minimum summed reads across reference-group samples to retain a peptide (default: 30).\n",
     "  -h, --help\n",
     "      Show this help and exit.\n\n",
     "Options may be written as --option VALUE or --option=VALUE.\n",
